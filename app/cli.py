@@ -8,6 +8,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -28,6 +29,37 @@ from app.runlog import RunContext
 def _model_name() -> str:
     return settings.anthropic_model if settings.agent_backend == "anthropic" else settings.llm_model
 import yaml
+
+
+def _git(repo: str, *args: str) -> str:
+    return subprocess.check_output(["git", "-C", repo, *args], text=True, encoding="utf-8", errors="replace").strip()
+
+
+def _materialize_head(repo: str, head: str) -> tuple[str, str | None]:
+    """Trả (thư mục chứa đúng bản code của `head`, worktree tạm cần xoá hoặc None).
+
+    Diff lấy bằng `git diff base...head` luôn đúng, nhưng sandbox static mount thư mục trên đĩa, context cho LLM
+    (diff_utils.file_context) và stale (_read_lines) cũng đọc file trên đĩa. Nếu working tree đang ở commit khác
+    `head` (ví dụ repo ở main, --head feature-x) thì ba bước đó nhìn nhầm bản cũ: bandit ra 0 trên case md5 khi
+    tree ở main, ra B324 khi checkout đúng nhánh (kiểm tra 2026-11-12). Vì vậy khi head khác HEAD, tạo một
+    `git worktree` tạm trỏ đúng commit đó và dùng nó làm repo_dir; cùng commit thì dùng thẳng working tree
+    (giữ được thay đổi chưa commit khi --head HEAD, mặc định)."""
+    try:
+        cur = _git(repo, "rev-parse", "HEAD")
+        want = _git(repo, "rev-parse", f"{head}^{{commit}}")
+    except subprocess.CalledProcessError:
+        return repo, None                    # repo chưa có commit / head lạ: để bước sau báo lỗi như cũ
+    if cur == want:
+        return repo, None
+    wt = tempfile.mkdtemp(prefix="hqa-wt-")  # thư mục rỗng: git worktree add chấp nhận
+    subprocess.run(["git", "-C", repo, "worktree", "add", "--detach", "-q", wt, want], check=True)
+    log.info("head %s khác commit đang checkout -> worktree tạm %s", head, wt)
+    return wt, wt
+
+
+def _drop_worktree(repo: str, wt: str) -> None:
+    subprocess.run(["git", "-C", repo, "worktree", "remove", "--force", wt], capture_output=True)
+    shutil.rmtree(wt, ignore_errors=True)
 
 
 def main():
@@ -69,11 +101,22 @@ def main():
         diff = subprocess.check_output(["git", "-C", a.repo, "diff", f"{a.base}...{a.head}"],
                                        text=True, encoding="utf-8", errors="replace")
 
-    cfg_path = os.path.join(a.repo, ".hermesqa.yml")
+    # --diff-file: người dùng tự chịu trách nhiệm working tree khớp diff (aacr_eval/demo đã checkout đúng commit)
+    repo_dir, worktree = (a.repo, None) if a.diff_file else _materialize_head(a.repo, a.head)
+    try:
+        return _review(a, diff, repo_dir)
+    finally:
+        if worktree:
+            _drop_worktree(a.repo, worktree)
+
+
+def _review(a, diff: str, repo_dir: str) -> int:
+    """Toàn bộ pipeline review; `repo_dir` chứa đúng bản code của --head (xem _materialize_head)."""
+    cfg_path = os.path.join(repo_dir, ".hermesqa.yml")
     cfg = ReviewConfig.model_validate(yaml.safe_load(open(cfg_path, encoding="utf-8")) or {}) if os.path.exists(cfg_path) else ReviewConfig()
     files = [f for f in parse_diff(diff, cfg.ignore) if not f.is_binary and not f.is_deleted]
     if not files:
-        print("Không có file để review"); return
+        print("Không có file để review"); return 0
     changed = {f.path for f in files}
 
     pr_meta = {"pr_number": 0, "title": f"{a.base}..{a.head}", "body": "", "owner": "local", "repo": os.path.basename(os.path.abspath(a.repo)), "head_sha": a.head}
@@ -86,7 +129,7 @@ def main():
         step("static", "quét trong sandbox")
         from app.sandbox import run_static_analysis   # import muộn: --skip-static không cần Docker SDK
         out_dir = tempfile.mkdtemp(prefix="hqa-out-")
-        run_static_analysis(a.repo, out_dir, targets=sorted(changed))
+        run_static_analysis(repo_dir, out_dir, targets=sorted(changed))
         all_static = collect_static(out_dir)
         static = scope_static_to_diff([f for f in all_static if f.file in changed], files)
         tools = static_tools.tool_status(out_dir, all_static)
@@ -98,7 +141,7 @@ def main():
         from app.review import stale
         step("stale", "tìm khoá hết hạn và code lỗi thời")
         try:
-            stale_f = stale.scan(files, a.repo, scope=a.stale_scope)
+            stale_f = stale.scan(files, repo_dir, scope=a.stale_scope)
             static += stale_f
             tools = {**(tools or {}), "stale": {"state": "ok", "findings": len(stale_f)}}
         except Exception as e:   # như worker: lỗi ở bước phụ này không làm đổ cả review, nhưng report phải nói rõ
@@ -126,7 +169,7 @@ def main():
     if roles:
         for role in roles:
             print(f"[agent] {role} ...")
-        res = run_llm_review(backend, roles, files, a.repo, pr_meta, static, cfg.conventions, repo_memory, mode, on_step=step)
+        res = run_llm_review(backend, roles, files, repo_dir, pr_meta, static, cfg.conventions, repo_memory, mode, on_step=step)
         for role in res.failed_roles:
             print(f"[agent] {role} LỖI: {res.summaries.get(role)}")
 
