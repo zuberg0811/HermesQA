@@ -131,6 +131,26 @@ def test_fetch_repo_only_reviews_latest_commit(local_github, tmp_path):
     assert "+print(x)" in _diff(p) and "y = x / 0" not in _diff(p) and p.base == "commit trước đó"
 
 
+def test_fetch_short_commit_sha_is_expanded(local_github, tmp_path, monkeypatch):
+    """Link .../commit/<sha rút gọn>: git fetch chỉ nhận SHA 40 ký tự nên phải nở qua GitHub API trước (lỗi 12/11)."""
+    full = subprocess.check_output(["git", "-C", str(local_github), "rev-parse", "feat"], text=True).strip()
+    calls = []
+    def fake_api(t, timeout=10):          # thay api.github.com: trả SHA đầy đủ cho tiền tố đúng
+        calls.append(t.commit)
+        return full if full.startswith(t.commit) else t.commit
+    monkeypatch.setattr(ds, "expand_commit", fake_api)
+    p = ds.fetch_github(ds.parse_github_url(f"https://github.com/octo/hello/commit/{full[:7]}"), "", str(tmp_path / "w"))
+    assert calls == [full[:7]] and p.head == full[:8] and "+y = x / 0" in _diff(p)
+    with pytest.raises(ds.InputError, match="rút gọn"):   # API không nở được -> lỗi rõ ràng thay vì "couldn't find remote ref"
+        ds.fetch_github(ds.parse_github_url("https://github.com/octo/hello/commit/abcdef1"), "", str(tmp_path / "w2"))
+
+
+def test_expand_commit_keeps_full_sha_without_network(monkeypatch):
+    monkeypatch.setattr(ds.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được gọi mạng")))
+    t = ds.parse_github_url("https://github.com/o/r/commit/" + "a" * 40)
+    assert ds.expand_commit(t) == "a" * 40
+
+
 def test_fetch_rejects_no_change_and_missing_branch(local_github, tmp_path):
     with pytest.raises(ds.InputError, match="Không có thay đổi"):      # PR #7 trỏ vào feat, so với chính feat
         ds.fetch_github(ds.parse_github_url("https://github.com/octo/hello/pull/7"), "feat", str(tmp_path / "w1"))

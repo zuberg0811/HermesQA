@@ -10,6 +10,11 @@ services:
     ports: ["8000:8000"]
     volumes:
       - ./secrets:/app/secrets:ro
+      # Trang web đọc điểm eval từ eval/out* và repo mẫu DEMO_REPOS (eval/dataset-repo*): image không COPY eval/ nên
+      # phải mount; KHÔNG :ro vì app.cli tạo git worktree tạm trong .git của repo mẫu khi review một nhánh.
+      - ./eval:/app/eval
+      # Run log và job demo (data/runs, data/demo_jobs) phải sống qua lần rebuild image.
+      - ./data:/app/data
     depends_on: [redis, postgres]
 
   worker:
@@ -21,6 +26,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./secrets:/app/secrets:ro
+      - ./data:/app/data                             # run log của worker cùng chỗ với api
       # PHẢI là bind mount cùng đường dẫn ở host và container: worker truyền đường dẫn /data/...
       # cho docker daemon của HOST khi spawn sandbox, nên named volume sẽ không hoạt động.
       - /data:/data

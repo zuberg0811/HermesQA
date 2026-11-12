@@ -25,3 +25,6 @@ eval/out-*/
 # claude-server (Node): dependency và cấu hình riêng máy
 claude-server/node_modules/
 claude-server/.env
+
+# file khoá tạm của Word khi đang mở .docx
+~$*

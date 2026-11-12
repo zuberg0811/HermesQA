@@ -125,6 +125,23 @@ def pr_info(t: GitHubTarget, timeout: int = 10) -> dict:
     return {"base": base if base and REF_RE.match(base) else None, "title": d.get("title") or ""}
 
 
+def expand_commit(t: GitHubTarget, timeout: int = 10) -> str:
+    """SHA đầy đủ của `t.commit`. `git fetch origin <sha>` chỉ nhận SHA 40 ký tự (SHA rút gọn trong link dạng
+    .../commit/9374c17 -> "couldn't find remote ref", kiểm tra 2026-11-12), nên hỏi GitHub API trước
+    (không cần token; 60 lượt/giờ). Lỗi API thì trả nguyên SHA để bước fetch báo lỗi như cũ."""
+    sha = (t.commit or "").lower()
+    if len(sha) >= 40:
+        return sha
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{t.owner}/{t.repo}/commits/{sha}",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "HermesQA-demo"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            full = (json.load(r).get("sha") or "").lower()
+    except Exception:
+        return sha
+    return full if re.fullmatch(r"[0-9a-f]{40}", full) and full.startswith(sha) else sha
+
+
 def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prepared:
     """Tải phần cần thiết của repo về `workdir/src` (độ sâu 1) và ghi diff ra `workdir/input.diff`."""
     def step(detail: str) -> None:
@@ -147,9 +164,13 @@ def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prep
         head = f"PR #{t.pr}"
     elif t.commit:
         step(f"tải commit {t.commit[:8]} của {t.owner}/{t.repo}")
-        _git(dest, "fetch", "-q", "--depth", "2", "origin", t.commit)
+        sha = expand_commit(t)
+        if len(sha) < 40:
+            raise InputError(f"Không nở được mã commit rút gọn {t.commit} thành SHA đầy đủ (GitHub API không trả lời "
+                             "hoặc commit không tồn tại). Dán link commit đầy đủ 40 ký tự hoặc thử lại sau.")
+        _git(dest, "fetch", "-q", "--depth", "2", "origin", sha)
         head_sha = _git(dest, "rev-parse", "FETCH_HEAD").strip()
-        head, base = t.commit[:8], base or "commit trước đó"
+        head, base = sha[:8], base or "commit trước đó"
         base_sha = _parent_or_empty(dest, head_sha)
     else:
         branch = t.branch or base or default_branch(dest)
