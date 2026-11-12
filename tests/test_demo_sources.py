@@ -106,6 +106,7 @@ def remote(tmp_path):
 def local_github(remote, monkeypatch):
     monkeypatch.setattr(ds.GitHubTarget, "clone_url", property(lambda self: str(remote)))
     monkeypatch.setattr(ds, "pr_info", lambda t, timeout=10: {})        # không gọi api.github.com
+    monkeypatch.setattr(ds, "fetch_diff", lambda url, timeout=60: "")   # không tải .diff từ github.com -> rơi về git diff
     return remote
 
 
@@ -124,6 +125,36 @@ def test_fetch_branch_vs_default(local_github, tmp_path):
 def test_fetch_pull_request(local_github, tmp_path):
     p = ds.fetch_github(ds.parse_github_url("https://github.com/octo/hello/pull/7"), "", str(tmp_path / "w"))
     assert p.head == "PR #7" and p.base == "main" and "+y = x / 0" in _diff(p)
+
+
+def test_fetch_pull_request_uses_github_diff(local_github, tmp_path, monkeypatch):
+    """Diff của PR lấy từ GitHub (so với merge-base), không phải `git diff` hai chấm giữa hai fetch nông: nhánh PR
+    cũ hơn nhánh gốc thì cách cũ kéo cả phần nhánh gốc đi trước vào diff (flask #5665: 1 file -> 625k ký tự)."""
+    fake = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1,1 +1,2 @@\n x = 1\n+y = 2\n"
+    urls, steps = [], []
+    monkeypatch.setattr(ds, "fetch_diff", lambda url, timeout=60: urls.append(url) or fake)
+    p = ds.fetch_github(ds.parse_github_url("https://github.com/octo/hello/pull/7"), "", str(tmp_path / "w"), steps.append)
+    assert urls == ["https://github.com/octo/hello/pull/7.diff"]
+    assert open(p.diff_path, encoding="utf-8").read() == fake
+    assert not any("nhánh gốc" in s for s in steps)                 # có diff rồi thì không cần tải nhánh gốc
+    urls.clear()
+    p = ds.fetch_github(ds.parse_github_url("https://github.com/octo/hello/tree/feat"), "", str(tmp_path / "w2"))
+    assert urls and urls[0].endswith("/compare/main...feat.diff") or urls[0].endswith("/compare/master...feat.diff")
+
+
+def test_fetch_diff_rejects_oversize_and_non_diff(monkeypatch):
+    class R:
+        def __init__(self, body): self.body = body
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, n=-1): return self.body
+    monkeypatch.setattr(ds.urllib.request, "urlopen", lambda req, timeout=60: R(b"<html>not a diff</html>"))
+    assert ds.fetch_diff("https://github.com/o/r/pull/1.diff") == ""
+    monkeypatch.setattr(ds.urllib.request, "urlopen", lambda req, timeout=60: R(b"diff --git a/x b/x\n" + b"+" * (ds.MAX_DIFF_CHARS + 10)))
+    with pytest.raises(ds.InputError):
+        ds.fetch_diff("https://github.com/o/r/pull/1.diff")
+    monkeypatch.setattr(ds.urllib.request, "urlopen", lambda req, timeout=60: (_ for _ in ()).throw(OSError("mạng")))
+    assert ds.fetch_diff("https://github.com/o/r/pull/1.diff") == ""
 
 
 def test_fetch_repo_only_reviews_latest_commit(local_github, tmp_path):

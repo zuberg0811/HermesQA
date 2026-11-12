@@ -142,6 +142,23 @@ def expand_commit(t: GitHubTarget, timeout: int = 10) -> str:
     return full if re.fullmatch(r"[0-9a-f]{40}", full) and full.startswith(sha) else sha
 
 
+def fetch_diff(url: str, timeout: int = 60) -> str:
+    """Diff của PR / so sánh nhánh tải từ github.com (.../pull/N.diff, .../compare/a...b.diff): chính là diff so
+    với merge-base như trang "Files changed", không cần token. Lỗi mạng / 404 / không phải diff -> "" để caller
+    rơi về `git diff`. Quá lớn -> InputError ngay, không tải thêm."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "HermesQA-demo"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(MAX_DIFF_CHARS * 4 + 1)
+    except Exception:
+        return ""
+    text = raw.decode("utf-8", "replace")
+    if len(text) > MAX_DIFF_CHARS:
+        raise InputError(f"Thay đổi quá lớn ({len(text):,} ký tự, tối đa {MAX_DIFF_CHARS:,}). "
+                         "Hãy chọn PR nhỏ hơn hoặc dán riêng phần cần xem.")
+    return text if text.lstrip().startswith("diff --git") else ""
+
+
 def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prepared:
     """Tải phần cần thiết của repo về `workdir/src` (độ sâu 1) và ghi diff ra `workdir/input.diff`."""
     def step(detail: str) -> None:
@@ -153,7 +170,7 @@ def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prep
     _git(dest, "init", "-q")
     _git(dest, "remote", "add", "origin", t.clone_url)
 
-    title, base_sha = "", ""
+    title, base_sha, diff_url = "", "", ""
     if t.pr:
         info = pr_info(t)
         title = info.get("title", "")
@@ -162,6 +179,7 @@ def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prep
         _git(dest, "fetch", "-q", "--depth", "1", "origin", f"pull/{t.pr}/head")
         head_sha = _git(dest, "rev-parse", "FETCH_HEAD").strip()
         head = f"PR #{t.pr}"
+        diff_url = f"https://github.com/{t.owner}/{t.repo}/pull/{t.pr}.diff"
     elif t.commit:
         step(f"tải commit {t.commit[:8]} của {t.owner}/{t.repo}")
         sha = expand_commit(t)
@@ -187,8 +205,17 @@ def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prep
             _git(dest, "fetch", "-q", "--depth", "1", "origin", branch)
             head_sha = _git(dest, "rev-parse", "FETCH_HEAD").strip()
             head = branch
+            if REF_RE.match(base) and ".." not in base:
+                diff_url = f"https://github.com/{t.owner}/{t.repo}/compare/{base}...{branch}.diff"
 
-    if not base_sha:
+    # Diff của PR / nhánh lấy thẳng từ GitHub (so với merge-base, như trang "Files changed"). `git diff base head`
+    # giữa hai lần fetch nông thì SAI khi nhánh PR cũ hơn nhánh gốc: nó kéo cả phần nhánh gốc đi trước vào diff
+    # (flask #5665 "1 file" thành 625k ký tự, django #22240 chạy 905 s — kiểm tra 20 PR công khai 12/11/2026).
+    diff = ""
+    if diff_url:
+        step("tải diff của thay đổi từ GitHub")
+        diff = fetch_diff(diff_url)
+    if not diff and not base_sha:
         if not REF_RE.match(base) or ".." in base:
             raise InputError(f"Tên nhánh gốc không hợp lệ: {base!r}")
         step(f"tải nhánh gốc {base}")
@@ -196,7 +223,8 @@ def fetch_github(t: GitHubTarget, base: str, workdir: str, on_step=None) -> Prep
         base_sha = _git(dest, "rev-parse", "FETCH_HEAD").strip()
 
     _git(dest, "checkout", "-q", head_sha)
-    diff = _git(dest, "diff", "--no-color", base_sha, head_sha)
+    if not diff:
+        diff = _git(dest, "diff", "--no-color", base_sha, head_sha)
     if not diff.strip():
         raise InputError(f"Không có thay đổi nào giữa '{base}' và '{head}'. Hãy chọn một PR hoặc nhánh có sửa đổi.")
     if len(diff) > MAX_DIFF_CHARS:
