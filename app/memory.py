@@ -9,11 +9,16 @@ Ba bảng:
 - feedback         từng phản hồi thô (reply / reaction) đã ghi nhận, để không ghi nhận hai lần
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import create_engine, inspect, text, Column, Integer, BigInteger, String, Text, DateTime, JSON, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.config import settings
+
+
+def _utcnow() -> datetime:
+    """UTC naive cho cột DateTime (không timezone): thay datetime.utcnow() đã deprecated từ Python 3.12."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 log = logging.getLogger("hermesqa.memory")
 Base = declarative_base()
@@ -30,7 +35,7 @@ class ReviewRun(Base):
     roles = Column(JSON)
     findings = Column(JSON)
     conclusion = Column(String)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
 
 
 class RepoMemory(Base):
@@ -43,7 +48,7 @@ class RepoMemory(Base):
     fingerprint = Column(String, default="")   # finding gốc, nếu ghi chú sinh ra từ một comment cụ thể
     file = Column(String, default="")
     category = Column(String, default="")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
 
 
 class PostedComment(Base):
@@ -62,7 +67,7 @@ class PostedComment(Base):
     source = Column(String, default="")
     severity = Column(String, default="")
     role = Column(String, default="")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
 
 
 class Feedback(Base):
@@ -79,7 +84,7 @@ class Feedback(Base):
     channel = Column(String)            # reply | reaction
     author = Column(String, default="")
     body = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utcnow)
 
 
 def _add_missing_columns():

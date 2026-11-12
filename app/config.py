@@ -42,11 +42,9 @@ class Settings(BaseSettings):
     verify_mode: str = "factcheck"
     # Ngân sách ký tự cho MỘT lần gọi LLM (diff + context của các file trong lô). Vượt -> chia lô,
     # không cắt im lặng. 1 file vượt max_file_chars -> cắt CÓ GHI NHẬN trong report.
-    # Nhật ký mỗi lần chạy cho dashboard: auto = firestore nếu có FIREBASE_CREDENTIALS, không thì file JSON cục bộ
-    runlog_backend: str = "auto"          # auto | local | firestore | off
+    # Nhật ký mỗi lần chạy cho dashboard: file JSON cục bộ trong runlog_dir (auto = local), hoặc off
+    runlog_backend: str = "auto"          # auto | local | off
     runlog_dir: str = "data/runs"
-    firebase_credentials: str = ""        # đường dẫn file service-account JSON
-    firestore_collection: str = "hermesqa_runs"
     eval_root: str = "eval"               # dashboard quét các thư mục eval/out* có results
     eval_primary: str = "out-v3-rescored,out-multi-v3-rescored"   # bộ "hiện hành" lên thẻ điểm; còn lại là lịch sử
 

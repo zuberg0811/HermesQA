@@ -12,6 +12,9 @@ RUN git clone --depth 1 https://github.com/semgrep/semgrep-rules /opt/semgrep-ru
     && rm -rf /opt/semgrep-rules/.git /opt/semgrep-rules/stats /opt/semgrep-rules/.github \
     # các YAML không phải rule sẽ làm semgrep từ chối cả thư mục config
     && rm -f /opt/semgrep-rules/.pre-commit-config.yaml /opt/semgrep-rules/template.yaml
+# Gộp mỗi thư mục ngôn ngữ thành một file YAML: semgrep nạp 1 file nhanh gấp ~4 lần nạp ~600 file lẻ (xem merge_rules.py)
+COPY merge_rules.py /merge_rules.py
+RUN PYTHONIOENCODING=utf-8 python3 /merge_rules.py /opt/semgrep-rules /opt/semgrep-merged
 COPY run_static.sh /run_static.sh
 RUN chmod +x /run_static.sh
 WORKDIR /src

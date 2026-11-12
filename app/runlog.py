@@ -2,11 +2,10 @@
 
 Vì sao tách khỏi memory.py: bảng `reviews` trong Postgres phục vụ bot (lịch sử PR, dấu vân tay comment);
 run log phục vụ TRANG WEB DEMO và cần (a) ghi được từ cả CLI lẫn worker, (b) chứa thống kê theo vai để
-"chấm điểm từng agent", (c) nằm ở nơi web public đọc được — Firestore theo kế hoạch demo, hoặc file JSON
-cục bộ khi phát triển/eval. Một document = một lần chạy, không có schema cứng ngoài các trường dưới đây.
+"chấm điểm từng agent", (c) nằm ở file JSON cục bộ mà trang web đọc lại được. Một document = một lần chạy,
+không có schema cứng ngoài các trường dưới đây.
 
-Cấu hình (app/config.py): RUNLOG_BACKEND=auto|local|firestore|off, RUNLOG_DIR, FIREBASE_CREDENTIALS
-(file service-account JSON), FIRESTORE_COLLECTION. `auto` = firestore nếu có credentials, không thì local.
+Cấu hình (app/config.py): RUNLOG_BACKEND=auto|local|off, RUNLOG_DIR. `auto` = local.
 """
 from __future__ import annotations
 
@@ -160,41 +159,6 @@ class LocalJsonStore:
         return json.load(open(path, encoding="utf-8")) if path else None
 
 
-class FirestoreStore:
-    """Mỗi lần chạy một document trong collection; findings/removed/skipped nằm trong cùng document
-    (giới hạn 1 MiB/document của Firestore — vượt quá thì cắt bớt findings, có đánh dấu)."""
-    MAX_FINDINGS = 300
-
-    def __init__(self, credentials_path: str, collection: str):
-        import firebase_admin
-        from firebase_admin import credentials, firestore
-        if not firebase_admin._apps:
-            cred = credentials.Certificate(credentials_path) if credentials_path else credentials.ApplicationDefault()
-            firebase_admin.initialize_app(cred)
-        self.db = firestore.client()
-        self.col = self.db.collection(collection)
-
-    def save(self, rec: dict) -> str:
-        doc = dict(rec)
-        if len(doc.get("findings", [])) > self.MAX_FINDINGS:
-            doc["findings"] = doc["findings"][:self.MAX_FINDINGS]
-            doc["findings_truncated"] = True
-        self.col.document(rec["run_id"]).set(doc, merge=True)
-        return rec["run_id"]
-
-    def update(self, run_id: str, patch: dict) -> None:
-        self.col.document(run_id).set(patch, merge=True)
-
-    def list_runs(self, limit: int = 50) -> list[dict]:
-        from firebase_admin import firestore
-        q = self.col.order_by("started_at", direction=firestore.Query.DESCENDING).limit(limit)
-        return [_summary(d.to_dict()) for d in q.stream()]
-
-    def get(self, run_id: str) -> dict | None:
-        d = self.col.document(run_id).get()
-        return d.to_dict() if d.exists else None
-
-
 def _summary(rec: dict) -> dict:
     """Bản rút gọn cho danh sách (không kèm findings)."""
     keep = ("run_id", "started_at", "status", "current", "source", "repo", "pr_number", "title", "model", "config",
@@ -210,17 +174,9 @@ def get_store() -> RunStore:
     if _store is not None:
         return _store
     backend = settings.runlog_backend
-    if backend == "auto":
-        backend = "firestore" if settings.firebase_credentials else "local"
     if backend == "off":
         _store = NullStore()
-    elif backend == "firestore":
-        try:
-            _store = FirestoreStore(settings.firebase_credentials, settings.firestore_collection)
-        except Exception as e:   # thiếu thư viện / credentials sai: KHÔNG được làm hỏng review
-            log.warning("Firestore không dùng được (%s) -> ghi run log cục bộ vào %s", e, settings.runlog_dir)
-            _store = LocalJsonStore(settings.runlog_dir)
-    else:
+    else:   # auto | local: file JSON cục bộ; lỗi ghi chỉ cảnh báo, không bao giờ làm hỏng review
         _store = LocalJsonStore(settings.runlog_dir)
     return _store
 

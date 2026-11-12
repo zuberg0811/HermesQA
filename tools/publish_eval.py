@@ -1,15 +1,13 @@
-"""Đẩy bảng điểm eval (precision/recall/F1 theo cấu hình, theo loại lỗi, theo agent) lên Firestore
-collection `hermesqa_eval` để website demo hiển thị tab "Benchmark" và "Chấm điểm agent".
+"""Tổng hợp bảng điểm eval (precision/recall/F1 theo cấu hình, theo loại lỗi, theo agent) ra data/eval_published/.
 
 Kết quả eval nằm trong thư mục eval/out*/ (findings từng case + runs_<config>.json); file gốc không
-đẩy lên — chỉ đẩy bản tổng hợp do eval/score.py:score_dir() tính, mỗi thư mục một document (id = tên
-thư mục, ví dụ "out-v3"). Danh sách lỗi bỏ sót được cắt còn MISSED_LIMIT dòng mỗi cấu hình.
+sao chép — chỉ ghi bản tổng hợp do eval/score.py:score_dir() tính, mỗi thư mục một file JSON (tên = tên
+thư mục, ví dụ "out-v3.json"). Danh sách lỗi bỏ sót được cắt còn MISSED_LIMIT dòng mỗi cấu hình.
+Trang /dashboard tự chấm trực tiếp từ eval/out*, nên file này chỉ để đính kèm báo cáo hoặc cho front-end khác.
 
 Dùng:
   python tools/publish_eval.py                         # mọi thư mục eval/out* có kết quả
   python tools/publish_eval.py --only out-v3,out-multi-v3 --note "v3 chốt 07/10, gemini-3.1-flash-lite"
-  python tools/publish_eval.py --local                 # không đẩy, chỉ ghi data/eval_published/<ten>.json để xem
-Credentials: FIREBASE_CREDENTIALS trong .env (file service-account JSON) hoặc --credentials.
 """
 from __future__ import annotations
 
@@ -63,30 +61,12 @@ def build_doc(score, eval_root: str, name: str, tolerance: int, note: str) -> di
             "configs": res["configs"]}
 
 
-def _credentials(arg: str | None) -> str:
-    if arg:
-        return arg
-    if os.environ.get("FIREBASE_CREDENTIALS"):
-        return os.environ["FIREBASE_CREDENTIALS"]
-    env = os.path.join(ROOT, ".env")       # không import app.config để script chạy được cả khi thiếu GITHUB_APP_ID
-    if os.path.exists(env):
-        with open(env, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line.startswith("FIREBASE_CREDENTIALS="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return ""
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--eval-root", default=os.path.join(ROOT, "eval"))
     ap.add_argument("--only", help="chỉ các thư mục này, phân tách bằng dấu phẩy")
     ap.add_argument("--tolerance", type=int, default=3)
     ap.add_argument("--note", default="", help="ghi chú hiển thị kèm (model, ngày chốt...)")
-    ap.add_argument("--collection", default="hermesqa_eval")
-    ap.add_argument("--credentials", help="file service-account JSON (mặc định FIREBASE_CREDENTIALS)")
-    ap.add_argument("--local", action="store_true", help="chỉ ghi data/eval_published/, không đẩy Firestore")
     a = ap.parse_args()
 
     score = _load_score_module()
@@ -98,7 +78,7 @@ def main() -> int:
             print(f"không thấy kết quả cho: {', '.join(sorted(missing))}")
         names = [n for n in names if n in want]
     if not names:
-        print("không có thư mục eval nào để đẩy")
+        print("không có thư mục eval nào để tổng hợp")
         return 1
 
     docs = [d for d in (build_doc(score, a.eval_root, n, a.tolerance, a.note) for n in names) if d]
@@ -110,21 +90,6 @@ def main() -> int:
         line = " · ".join(f"{k}: F1 {v['f1']:.1%} ({v['cases']} case)" for k, v in d["configs"].items())
         print(f"{d['name']}: {line}")
     print(f"đã ghi {len(docs)} bản tổng hợp vào {out_dir}")
-    if a.local:
-        return 0
-
-    cred = _credentials(a.credentials)
-    if not cred:
-        print("Thiếu FIREBASE_CREDENTIALS (file service-account JSON) — dùng --local nếu chỉ muốn xem.")
-        return 2
-    import firebase_admin
-    from firebase_admin import credentials, firestore
-    if not firebase_admin._apps:
-        firebase_admin.initialize_app(credentials.Certificate(cred))
-    col = firestore.client().collection(a.collection)
-    for d in docs:
-        col.document(d["name"]).set(d)
-        print(f"  -> Firestore {a.collection}/{d['name']}")
     return 0
 
 

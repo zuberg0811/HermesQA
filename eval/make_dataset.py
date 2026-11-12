@@ -173,8 +173,8 @@ case("cmd-os-system",
 case("secret-aws",
      [("app/utils.py",
        "log = logging.getLogger(__name__)",
-       'log = logging.getLogger(__name__)\n\nAWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"\nAWS_SECRET_ACCESS_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"')],
-     [("app/utils.py", 'AKIAIOSFODNN7EXAMPLE', SEC, "AWS key hard-code"),
+       'log = logging.getLogger(__name__)\n\nAWS_ACCESS_KEY_ID = "AKIAQ3F7Z2H6XK4LM5PT"\nAWS_SECRET_ACCESS_KEY = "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"')],
+     [("app/utils.py", 'AKIAQ3F7Z2H6XK4LM5PT', SEC, "AWS key hard-code"),
       ("app/utils.py", 'wJalrXUtnFEMI', SEC, "AWS secret hard-code")])
 
 case("secret-stripe",

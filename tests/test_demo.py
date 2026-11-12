@@ -1,5 +1,5 @@
 """Endpoint "Review thử" của website demo (app/demo.py): hàng rào repo mẫu / nhánh / tần suất / một-lúc-một,
-và việc đọc log của app.cli thành tiến độ. Không gọi LLM, không cần Firebase: job ghi file cục bộ."""
+và việc đọc log của app.cli thành tiến độ. Không gọi LLM: job ghi file cục bộ."""
 import subprocess
 import sys
 import threading
@@ -33,9 +33,7 @@ def sample_repo(tmp_path):
 @pytest.fixture
 def client(tmp_path, sample_repo, monkeypatch):
     monkeypatch.setattr(demo.demo_settings, "demo_repos", f"mau={sample_repo}, hong=/khong/ton/tai")
-    monkeypatch.setattr(demo.demo_settings, "demo_require_auth", False)
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "limiter", demo.RateLimiter(2))
     monkeypatch.setattr(demo, "_running", threading.Semaphore(1))
@@ -64,7 +62,7 @@ def test_repos_endpoint_lists_branches(client):
     data = client.get("/demo/repos").json()
     assert [r["name"] for r in data["repos"]] == ["mau"]
     assert set(data["repos"][0]["branches"]) == {"main", "feat"}
-    assert data["require_auth"] is False and data["store"] == "local"
+    assert data["store"] == "local"
 
 
 def test_review_rejects_unknown_repo_and_bad_refs(client):
@@ -99,12 +97,6 @@ def test_review_refuses_when_busy(client):
     assert not client.calls
 
 
-def test_review_requires_token_when_auth_on(client, monkeypatch):
-    monkeypatch.setattr(demo.demo_settings, "demo_require_auth", True)
-    assert client.post("/demo/review", json={"repo": "mau", "head": "feat"}).status_code == 401
-    assert client.post("/demo/review", json={"repo": "mau", "head": "feat"}, headers={"Authorization": "Basic x"}).status_code == 401
-
-
 def test_jobs_endpoint_404_for_unknown(client):
     assert client.get("/demo/jobs/000000000000").status_code == 404
     assert client.get("/demo/jobs/..%2F..%2Fetc").status_code == 404
@@ -121,7 +113,6 @@ def test_classify_cli_lines():
 def test_run_job_streams_progress_from_subprocess(tmp_path, monkeypatch):
     """run_job thật, nhưng thay app.cli bằng một script in đúng các dòng log cli hay in."""
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo.demo_settings, "demo_timeout", 60)
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "_running", threading.Semaphore(0))     # run_job sẽ release
@@ -151,7 +142,6 @@ def test_run_job_streams_progress_from_subprocess(tmp_path, monkeypatch):
 
 def test_run_job_reports_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "_running", threading.Semaphore(0))
     monkeypatch.setattr(demo, "_cli_cmd", lambda *a: [sys.executable, "-c", "import sys; print('boom'); sys.exit(1)"])

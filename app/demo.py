@@ -3,16 +3,16 @@
 Bốn nguồn đầu vào (trường `source`): repo MẪU trong DEMO_REPOS + nhánh (như cũ), link GitHub công khai
 (repo / PR / nhánh / commit, tải về độ sâu 1), diff dán vào, hoặc đoạn code dán vào — ba nguồn sau được
 app.demo_sources chuẩn bị thành thư mục tạm + file diff. Server chạy đúng đường `python -m app.cli` như eval,
-ghi tiến độ vào job (Firestore nếu có, không thì file JSON cục bộ) để trang web hỏi lại mỗi 2 giây, và kết quả
+ghi tiến độ vào job (file JSON trong DEMO_JOBS_DIR) để trang web hỏi lại mỗi 2 giây, và kết quả
 đầy đủ nằm trong run log bình thường (cùng id với job vì cli tôn trọng HERMESQA_RUN_ID).
 
 Ba hàng rào vì hạn mức LLM miễn phí là nút cổ chai:
   1. chỉ fetch từ github.com với tên nhánh hợp lệ; repo mẫu phải nằm trong DEMO_REPOS; không bao giờ chạy code;
-  2. mỗi người (uid Firebase, hoặc IP khi tắt xác thực) tối đa DEMO_MAX_PER_HOUR lần/giờ;
+  2. mỗi người (nhận diện theo IP) tối đa DEMO_MAX_PER_HOUR lần/giờ;
   3. một lúc chỉ chạy một review (409 nếu đang bận).
 
-Module này KHÔNG sửa app/main.py: gắn vào app bằng `install(app)` (thêm CORS cho origin của Firebase
-Hosting + router), hoặc chạy riêng khi phát triển: `python -m app.demo` (uvicorn, cổng 8010).
+Module này KHÔNG sửa app/main.py: gắn vào app bằng `install(app)` (thêm CORS nếu đặt
+DEMO_CORS_ORIGINS + router), hoặc chạy riêng khi phát triển: `python -m app.demo` (uvicorn, cổng 8010).
 Cấu hình đọc từ .env với tiền tố DEMO_ (xem DemoSettings), độc lập với app.config để không đụng Settings chung.
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ import uuid
 from collections import deque
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -49,14 +49,11 @@ class DemoSettings(BaseSettings):
 
     demo_repos: str = ""                  # "ten=duong/dan/repo,ten2=duong/dan/khac" — chỉ các repo này được review
     demo_max_per_hour: int = 3            # mỗi người dùng
-    demo_require_auth: bool = True        # False = cho phép ẩn danh (chỉ khi phát triển cục bộ), giới hạn theo IP
     demo_skip_static: bool = True         # True = không cần Docker trên máy chủ demo
     demo_roles: str = ""                  # "" = để router tự chọn vai; "SE,QA" = ép danh sách vai
     demo_timeout: int = 900               # giây, quá thì giết tiến trình review
-    demo_jobs_dir: str = "data/demo_jobs" # nơi ghi job khi không có Firestore
-    demo_cors_origins: str = ""           # "https://<project>.web.app,https://<project>.firebaseapp.com"
-    firebase_credentials: str = ""        # file service-account JSON (cùng biến với run log)
-    firestore_jobs_collection: str = "hermesqa_demo_jobs"
+    demo_jobs_dir: str = "data/demo_jobs" # nơi ghi job (mỗi job một file JSON)
+    demo_cors_origins: str = ""           # origin của front-end ngoài (nếu có), phân tách bằng dấu phẩy
 
 
 demo_settings = DemoSettings()
@@ -87,42 +84,21 @@ def list_branches(repo_path: str) -> list[str]:
     return [b.strip() for b in out.splitlines() if b.strip()]
 
 
-# ---------------------------------------------------------------- lưu job (Firestore hoặc file)
-
-def _firebase_app(credentials_path: str):
-    import firebase_admin
-    from firebase_admin import credentials
-    if not firebase_admin._apps:
-        cred = credentials.Certificate(credentials_path) if credentials_path else credentials.ApplicationDefault()
-        firebase_admin.initialize_app(cred)
-    return firebase_admin.get_app()
-
+# ---------------------------------------------------------------- lưu job (file JSON)
 
 class JobStore:
     """Mỗi job một document/file; `put` gộp trường (merge) để cập nhật tiến độ nhiều lần."""
 
-    def __init__(self, credentials_path: str, collection: str, local_dir: str):
+    def __init__(self, local_dir: str):
         self.local_dir = local_dir
-        self.col = None
         self._lock = threading.Lock()   # đọc/ghi file trong cùng tiến trình không chen nhau (Windows không cho replace file đang mở)
-        if credentials_path:
-            try:
-                from firebase_admin import firestore
-                _firebase_app(credentials_path)
-                self.col = firestore.client().collection(collection)
-            except Exception as e:  # không có Firestore thì vẫn chạy được demo cục bộ
-                log.warning("Firestore không dùng được cho job demo (%s) -> ghi file %s", e, local_dir)
-        if self.col is None:
-            os.makedirs(local_dir, exist_ok=True)
+        os.makedirs(local_dir, exist_ok=True)
 
     @property
     def kind(self) -> str:
-        return "firestore" if self.col is not None else "local"
+        return "local"
 
     def put(self, job_id: str, fields: dict) -> None:
-        if self.col is not None:
-            self.col.document(job_id).set(fields, merge=True)
-            return
         with self._lock:
             cur = self._read(job_id) or {}
             cur.update(fields)
@@ -164,28 +140,20 @@ class JobStore:
             return json.load(fh)
 
     def get(self, job_id: str) -> dict | None:
-        if self.col is not None:
-            d = self.col.document(job_id).get()
-            return d.to_dict() if d.exists else None
         with self._lock:
             return self._read(job_id)
 
     def list(self, limit: int = 20) -> list[dict]:
         """Các job gần nhất (mới trước), chỉ phần tóm tắt để trang web vẽ danh sách lịch sử."""
         jobs: list[dict] = []
-        if self.col is not None:
-            from firebase_admin import firestore
-            for d in self.col.order_by("queued_at", direction=firestore.Query.DESCENDING).limit(limit).stream():
-                jobs.append(d.to_dict())
-        else:
-            names = [n for n in os.listdir(self.local_dir) if n.endswith(".json")] if os.path.isdir(self.local_dir) else []
-            names.sort(key=lambda n: os.path.getmtime(os.path.join(self.local_dir, n)), reverse=True)
-            for n in names[:limit]:
-                try:
-                    with open(os.path.join(self.local_dir, n), encoding="utf-8") as fh:
-                        jobs.append(json.load(fh))
-                except (OSError, json.JSONDecodeError):
-                    continue
+        names = [n for n in os.listdir(self.local_dir) if n.endswith(".json")] if os.path.isdir(self.local_dir) else []
+        names.sort(key=lambda n: os.path.getmtime(os.path.join(self.local_dir, n)), reverse=True)
+        for n in names[:limit]:
+            try:
+                with open(os.path.join(self.local_dir, n), encoding="utf-8") as fh:
+                    jobs.append(json.load(fh))
+            except (OSError, json.JSONDecodeError):
+                continue
         return [job_summary(j) for j in jobs]
 
 
@@ -206,12 +174,11 @@ _store: JobStore | None = None
 def get_store() -> JobStore:
     global _store
     if _store is None:
-        _store = JobStore(demo_settings.firebase_credentials, demo_settings.firestore_jobs_collection,
-                          demo_settings.demo_jobs_dir)
+        _store = JobStore(demo_settings.demo_jobs_dir)
     return _store
 
 
-# ---------------------------------------------------------------- giới hạn tần suất + xác thực
+# ---------------------------------------------------------------- giới hạn tần suất
 
 class RateLimiter:
     def __init__(self, max_per_hour: int):
@@ -239,24 +206,9 @@ limiter = RateLimiter(demo_settings.demo_max_per_hour)
 _running = threading.Semaphore(1)
 
 
-def verify_user(authorization: str | None, client_ip: str) -> dict:
-    """Trả {'uid', 'name'}: từ ID token Firebase (Bearer) hoặc ẩn danh theo IP khi DEMO_REQUIRE_AUTH=false."""
-    if not demo_settings.demo_require_auth and not authorization:
-        return {"uid": f"anon:{client_ip}", "name": "khách"}
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, "Cần đăng nhập (thiếu ID token Firebase)")
-    token = authorization.split(" ", 1)[1].strip()
-    try:
-        from firebase_admin import auth
-        _firebase_app(demo_settings.firebase_credentials)
-        claims = auth.verify_id_token(token)
-    except ImportError:
-        raise HTTPException(503, "Máy chủ chưa cài firebase-admin")
-    except ValueError as e:                       # thiếu credentials / project
-        raise HTTPException(503, f"Máy chủ chưa cấu hình Firebase: {e}")
-    except Exception as e:                        # token hỏng, hết hạn, sai project
-        raise HTTPException(401, f"ID token không hợp lệ: {type(e).__name__}")
-    return {"uid": claims["uid"], "name": claims.get("name") or claims.get("email") or claims["uid"]}
+def verify_user(client_ip: str) -> dict:
+    """Trả {'uid', 'name'}: không có đăng nhập, mỗi người được nhận diện theo IP (giới hạn tần suất tính theo đó)."""
+    return {"uid": f"anon:{client_ip}", "name": "khách"}
 
 
 # ---------------------------------------------------------------- chạy review và đẩy tiến độ
@@ -292,7 +244,7 @@ def _cli_cmd(repo_path: str, base: str, head: str, out_dir: str) -> list[str]:
 
 
 class _Progress:
-    """Gom các bước và dồn lại trước khi ghi (Firestore tính tiền theo lần ghi, và log token rất nhiều dòng)."""
+    """Gom các bước và dồn lại trước khi ghi (log token rất nhiều dòng, ghi file mỗi dòng sẽ chậm)."""
     FLUSH_EVERY = 1.0
 
     def __init__(self, store: JobStore, job_id: str, t0: float):
@@ -339,7 +291,7 @@ class _Progress:
         self._last_flush, self._dirty = now, False
         try:
             self.store.put(self.job_id, self.fields())
-        except Exception as e:  # mất kết nối Firestore không được giết review
+        except Exception as e:  # lỗi ghi job không được giết review
             log.warning("không cập nhật được job %s: %s", self.job_id, e)
 
 
@@ -442,7 +394,7 @@ class ReviewRequest(BaseModel):
 def demo_repos() -> dict:
     repos = parse_repos(demo_settings.demo_repos)
     return {"repos": [{"name": n, "branches": list_branches(p)} for n, p in repos.items()],
-            "max_per_hour": demo_settings.demo_max_per_hour, "require_auth": demo_settings.demo_require_auth,
+            "max_per_hour": demo_settings.demo_max_per_hour,
             "skip_static": demo_settings.demo_skip_static, "store": get_store().kind,
             "sources": ["repo", "github", "diff", "code"], "max_text_chars": MAX_TEXT_CHARS}
 
@@ -512,9 +464,8 @@ def _validate_request(req: ReviewRequest) -> tuple[dict, dict | None]:
 
 
 @router.post("/review", status_code=202)
-def demo_review(req: ReviewRequest, request: Request, background: BackgroundTasks,
-                authorization: str | None = Header(None)) -> dict:
-    user = verify_user(authorization, request.client.host if request.client else "?")
+def demo_review(req: ReviewRequest, request: Request, background: BackgroundTasks) -> dict:
+    user = verify_user(request.client.host if request.client else "?")
     fields, spec = _validate_request(req)
     repo_path = fields.pop("repo_path", "")
     wait = limiter.retry_after(user["uid"])

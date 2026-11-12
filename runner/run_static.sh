@@ -57,11 +57,15 @@ rule_dirs_for() {
   esac
 }
 
+# Ưu tiên bản gộp /opt/semgrep-merged/<lang>.yml (merge_rules.py lúc build): cùng bộ rule, nạp nhanh gấp ~4 lần
+# (python+generic: 123 s -> 33 s cho 1 file, đo 2026-11-12). Thiếu bản gộp thì nạp thư mục rule lẻ như cũ.
 SEMGREP_ARGS=()
 if [ -d /opt/semgrep-rules ]; then
   langs=$(for t in "${ALL_TARGETS[@]}"; do rule_dirs_for "$t"; done | sort -u)
   for l in $langs generic; do
-    [ -d "/opt/semgrep-rules/$l" ] && SEMGREP_ARGS+=(--config "/opt/semgrep-rules/$l")
+    if [ -f "/opt/semgrep-merged/$l.yml" ]; then SEMGREP_ARGS+=(--config "/opt/semgrep-merged/$l.yml")
+    elif [ -d "/opt/semgrep-rules/$l" ]; then SEMGREP_ARGS+=(--config "/opt/semgrep-rules/$l")
+    fi
   done
   [ ${#SEMGREP_ARGS[@]} -eq 0 ] && SEMGREP_ARGS=(--config /opt/semgrep-rules)
 else
@@ -69,7 +73,9 @@ else
 fi
 
 echo "[runner] semgrep (${#ALL_TARGETS[@]} target, rules: ${SEMGREP_ARGS[*]})"
+t0=$(date +%s)
 semgrep scan "${SEMGREP_ARGS[@]}" --json --quiet --metrics=off -o "$OUT/semgrep.json" "${ALL_TARGETS[@]}" 2>"$OUT/semgrep.err"   || { warn semgrep "$OUT/semgrep.err"; echo '{"results":[]}' > "$OUT/semgrep.json"; }
+echo "[runner] semgrep xong sau $(( $(date +%s) - t0 ))s"
 
 echo "[runner] bandit"
 if [ ${#PY_TARGETS[@]} -gt 0 ]; then

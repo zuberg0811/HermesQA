@@ -1,4 +1,4 @@
-/* Trang "Kiểm tra code" cho người dùng phổ thông. Không cần build, không cần Firebase:
+/* Trang "Kiểm tra code" cho người dùng phổ thông. Không cần build:
    gửi POST /demo/review rồi hỏi /demo/jobs/<id> mỗi 2 giây cho tới khi xong (app/demo.py). */
 
 const $ = (id) => document.getElementById(id);

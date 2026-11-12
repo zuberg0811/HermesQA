@@ -149,9 +149,7 @@ def test_fetch_private_or_missing_repo_message(tmp_path, monkeypatch):
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(demo.demo_settings, "demo_repos", "")
-    monkeypatch.setattr(demo.demo_settings, "demo_require_auth", False)
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "limiter", demo.RateLimiter(5))
     monkeypatch.setattr(demo, "_running", threading.Semaphore(1))
@@ -212,7 +210,6 @@ def test_run_job_with_spec_prepares_then_runs_cli(tmp_path, monkeypatch):
     """run_job thật với nguồn 'code': phải chuẩn bị diff, truyền --diff-file cho cli và dọn thư mục tạm."""
     import sys
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "_running", threading.Semaphore(0))
     seen = {}
@@ -235,7 +232,6 @@ def test_run_job_with_spec_prepares_then_runs_cli(tmp_path, monkeypatch):
 
 def test_run_job_with_bad_input_fails_gently(tmp_path, monkeypatch):
     monkeypatch.setattr(demo.demo_settings, "demo_jobs_dir", str(tmp_path / "jobs"))
-    monkeypatch.setattr(demo.demo_settings, "firebase_credentials", "")
     monkeypatch.setattr(demo, "_store", None)
     monkeypatch.setattr(demo, "_running", threading.Semaphore(0))
     monkeypatch.setattr(demo, "_cli_cmd", lambda *a: (_ for _ in ()).throw(AssertionError("không được gọi cli")))

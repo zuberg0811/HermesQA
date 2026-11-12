@@ -12,7 +12,7 @@ GitHub webhook ─▶ FastAPI (api) ─▶ Redis queue ─▶ Worker
                                                    └─ PR review + Checks API + report .md + Postgres
 ```
 
-Sơ đồ đầy đủ (đầu vào, 8 bước của worker, đầu ra, 5 vòng tự học): [docs/pipeline.png](docs/pipeline.png)
+Sơ đồ đầy đủ (đầu vào, 8 bước của worker, backend LLM, đầu ra, 5 vòng tự học): [docs/pipeline.png](docs/pipeline.png) — nguồn vẽ: [docs/pipeline.html](docs/pipeline.html) (mở trong Chrome, chụp toàn trang ở tỉ lệ 2x).
 
 ![Pipeline HermesQA](docs/pipeline.png)
 
@@ -48,6 +48,7 @@ export WORKDIR=/tmp/hqa REPORT_DIR=/tmp/hqa-reports
 # review diff giữa 2 branch của một repo bất kỳ
 python -m app.cli --repo ../my-project --base main --head feature-x --out report.md --json findings.json
 # không có docker: --skip-static
+# --head không cần đang checkout: CLI tự tạo git worktree tạm trỏ đúng commit đó cho sandbox/context/stale rồi xoá
 ```
 
 ## 2. Chạy full với GitHub App
@@ -78,6 +79,8 @@ $env:PYTHONIOENCODING = "utf-8"
 .venv\Scripts\python.exe -m app.cli --repo eval/dataset-repo --base main --head case/cmd-shell-true --skip-static --profile claudecode --out report.md
 ```
 Profile `claudecode` (`LLM_CLAUDECODE_*`) có sẵn trong `.env.example`. SKILL.md của từng vai được nối vào preset system prompt của Claude Code; text trả về được làm sạch thành đúng một JSON object.
+
+Đặt `LLM_PROFILE=claudecode` trong `.env` thì **mọi vai ở mọi đường chạy** (CLI, eval, trang Kiểm tra code, worker webhook) đều đi qua server này thay cho Gemini; bỏ dòng đó là quay về `LLM_BASE_URL`/`LLM_MODEL`. Với Docker, `docker-compose.yml` đè `LLM_CLAUDECODE_BASE_URL` thành `http://host.docker.internal:3100/v1` vì server Claude chạy trên host, và `claude-server` phải được bật trước khi `docker compose up`.
 
 ## 4. Cấu hình theo repo
 Copy `.hermesqa.yml.example` → `.hermesqa.yml` ở gốc repo được review: chọn vai, ignore glob, convention, max comments, có block merge khi critical hay không.
@@ -139,13 +142,12 @@ python eval/score.py                        # -> eval/out/results.md
 ```
 
 ## 7. Trang web (người dùng phổ thông + trang kỹ thuật)
-Một tiến trình FastAPI phục vụ tất cả, không cần Redis/Postgres/Firebase để dùng phần web:
+Một tiến trình FastAPI phục vụ tất cả, không cần Redis/Postgres để dùng phần web:
 ```bash
 .venv/Scripts/python.exe -m uvicorn app.main:app --port 8000     # mở http://localhost:8000/
 ```
-- **`/` — Kiểm tra code** (viết cho người không chuyên): dán link GitHub công khai (repo / PR / nhánh / commit), dán đoạn code, hoặc dán `git diff`; xem tiến độ bằng lời thường, kết quả gom theo mức độ (Nghiêm trọng / Cần sửa / Nên sửa / Gợi ý) và nhóm (Bảo mật, Lỗi logic, Kiểm thử…), tải báo cáo Markdown, xem lại các lần trước. Mã ở `app/web/static/`, API ở `app/demo.py` (+ `app/demo_sources.py` chuẩn bị đầu vào). Cấu hình `.env`: `DEMO_REQUIRE_AUTH=false` khi chạy cục bộ, `DEMO_MAX_PER_HOUR`, `DEMO_SKIP_STATIC=false` nếu máy có Docker, `DEMO_REPOS` cho nút "Thử với ví dụ có sẵn".
+- **`/` — Kiểm tra code** (viết cho người không chuyên): dán link GitHub công khai (repo / PR / nhánh / commit), dán đoạn code, hoặc dán `git diff`; xem tiến độ bằng lời thường, kết quả gom theo mức độ (Nghiêm trọng / Cần sửa / Nên sửa / Gợi ý) và nhóm (Bảo mật, Lỗi logic, Kiểm thử…), tải báo cáo Markdown, xem lại các lần trước. Mã ở `app/web/static/`, API ở `app/demo.py` (+ `app/demo_sources.py` chuẩn bị đầu vào). Cấu hình `.env`: `DEMO_MAX_PER_HOUR` (giới hạn theo IP), `DEMO_SKIP_STATIC=false` nếu máy có Docker, `DEMO_REPOS` cho nút "Thử với ví dụ có sẵn".
 - **`/dashboard` — trang kỹ thuật**: điểm eval theo agent, nhật ký từng lần chạy, token; xem [`docs/WEB_DEMO.md`](docs/WEB_DEMO.md).
-- Tuỳ chọn sau này: đăng nhập GitHub qua Firebase Auth và site tĩnh trên Firebase Hosting — thiết kế ở [`docs/FIREBASE_DEMO.md`](docs/FIREBASE_DEMO.md), chưa bật.
 
 ## Bảo mật
 - Code PR **không bao giờ được thực thi**; chỉ static tools chạy trong container `--network none`, `cap_drop ALL`, giới hạn CPU/RAM, mount source read-only.

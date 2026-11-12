@@ -71,7 +71,7 @@ def test_run_record_and_local_store_roundtrip(tmp_path):
     assert rec["counts"] == {"static": 1, "llm_raw": 3, "llm_kept": 2, "final": 3,
                              "by_severity": {"medium": 3}, "by_category": {"bug": 3}}
     assert rec["static_by_tool"] == {"semgrep": 1} and rec["seconds"] == 12.3 and rec["repo"] == "o/r"
-    json.dumps(rec)                                                     # phải JSON được (Firestore/file)
+    json.dumps(rec)                                                     # phải JSON được (ghi file)
 
     store = runlog.LocalJsonStore(str(tmp_path / "runs"))
     rid = store.save(rec)
@@ -81,13 +81,15 @@ def test_run_record_and_local_store_roundtrip(tmp_path):
     assert full["findings"][0]["title"] == "t" and store.get("khong-co") is None
 
 
-def test_get_store_falls_back_to_local_when_firestore_unavailable(tmp_path, monkeypatch):
+def test_get_store_auto_is_local_json(tmp_path, monkeypatch):
     from app.config import settings
-    monkeypatch.setattr(settings, "runlog_backend", "firestore")
-    monkeypatch.setattr(settings, "firebase_credentials", str(tmp_path / "khong-ton-tai.json"))
+    monkeypatch.setattr(settings, "runlog_backend", "auto")
     monkeypatch.setattr(settings, "runlog_dir", str(tmp_path / "runs"))
     monkeypatch.setattr(runlog, "_store", None)
-    assert isinstance(runlog.get_store(), runlog.LocalJsonStore)       # credentials hỏng không được làm hỏng review
+    assert isinstance(runlog.get_store(), runlog.LocalJsonStore)       # auto = file JSON cục bộ, không có backend nào khác
+    monkeypatch.setattr(settings, "runlog_backend", "off")
+    monkeypatch.setattr(runlog, "_store", None)
+    assert isinstance(runlog.get_store(), runlog.NullStore)
     monkeypatch.setattr(runlog, "_store", None)
 
 

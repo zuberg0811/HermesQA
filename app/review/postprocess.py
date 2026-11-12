@@ -61,15 +61,18 @@ def _is_duplicate(kept: Finding, new: Finding) -> bool:
     """
     if not _same_spot(kept, new):
         return False
-    if kept.category == new.category:
-        return True
     if not _is_llm(kept) and not _is_llm(new):
-        # Mọi finding static trên ĐÚNG cùng một dòng là một cụm: hai công cụ chỉ cùng một dòng gần như
-        # luôn là cùng một lỗi với hai nhãn (hadolint DL3004 "devops" vs semgrep no-sudo "security" — đo
+        # Static-static: chỉ gộp khi ĐÚNG cùng một dòng, bất kể category. Hai công cụ chỉ cùng một dòng gần
+        # như luôn là cùng một lỗi với hai nhãn (hadolint DL3004 "devops" vs semgrep no-sudo "security" — đo
         # được 7 FP kiểu này trên bộ Python), và người đọc muốn một comment mỗi dòng, các luật khác đính kèm.
+        # KHÔNG nới ra ±DEDUPE_LINE_TOL dòng kể cả khi cùng category: hai luật static là hai mô tả tất định
+        # về hai dòng khác nhau (stale CI-ACTION-V12 dòng 5 bị gộp mất vào EOL-RUNNER dòng 3 cùng "devops";
+        # PY-BLOCKING-ASYNC dòng 5 mất vào PY-SLEEP-ASYNC dòng 4 — kiểm tra 2026-11-12).
         # Hạn chế: nhãn category/severity của cụm lấy theo finding chính (nặng nhất); các nhãn còn lại
         # chỉ còn trong phần đính kèm.
-        return kept.file == new.file and kept.line == new.line
+        return kept.line == new.line
+    if kept.category == new.category:
+        return True
     if _is_llm(kept) == _is_llm(new):
         return False
     return SEVERITY_RANK[new.severity] <= SEVERITY_RANK[kept.severity]

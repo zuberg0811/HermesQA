@@ -7,7 +7,7 @@ Hai trang trên cùng một tiến trình FastAPI (`app/main.py`):
 | `/` **Kiểm tra code** | người dùng phổ thông: đưa code vào (link GitHub công khai, dán code, dán diff), xem tiến độ và kết quả bằng lời thường, tải báo cáo, xem lại lịch sử | `app/web/static/home.{html,js}` + giao diện chung `app/web/static/ui.{css,js}`; API `app/demo.py` (`POST /demo/review`, `GET /demo/jobs`, `GET /demo/jobs/<id>`, `GET /demo/jobs/<id>/report.md`); chuẩn bị đầu vào `app/demo_sources.py` |
 | `/dashboard` **Trang kỹ thuật** | người chấm / người phát triển: số liệu eval, điểm theo agent, nhật ký từng lần chạy | `app/web/router.py`, `app/web/templates/` |
 
-Nguồn đầu vào của `/demo/review` (trường `source`): `github` (fetch độ sâu 1 từ github.com, tự tính diff: PR → so với nhánh gốc của PR; nhánh → so với nhánh mặc định; chỉ link repo → commit mới nhất), `diff` (dán `git diff`, không có ngữ cảnh file), `code` (biến thành diff "file mới", tên file tự đoán nếu bỏ trống), `repo` (repo mẫu trong `DEMO_REPOS`, dùng cho nút "Thử với ví dụ có sẵn"). Mọi nguồn đi qua đúng `python -m app.cli`; giới hạn: `DEMO_MAX_PER_HOUR` lượt/giờ mỗi người (theo IP khi `DEMO_REQUIRE_AUTH=false`), một lượt chạy tại một thời điểm, diff tối đa 400 000 ký tự, text dán vào tối đa 200 000 ký tự, code của người dùng không bao giờ được thực thi.
+Nguồn đầu vào của `/demo/review` (trường `source`): `github` (fetch độ sâu 1 từ github.com, tự tính diff: PR → so với nhánh gốc của PR; nhánh → so với nhánh mặc định; chỉ link repo → commit mới nhất), `diff` (dán `git diff`, không có ngữ cảnh file), `code` (biến thành diff "file mới", tên file tự đoán nếu bỏ trống), `repo` (repo mẫu trong `DEMO_REPOS`, dùng cho nút "Thử với ví dụ có sẵn"). Mọi nguồn đi qua đúng `python -m app.cli`; giới hạn: `DEMO_MAX_PER_HOUR` lượt/giờ mỗi người (theo IP), một lượt chạy tại một thời điểm, diff tối đa 400 000 ký tự, text dán vào tối đa 200 000 ký tự, code của người dùng không bao giờ được thực thi.
 
 ---
 
@@ -27,7 +27,7 @@ Bản đầu tiên: **đọc dữ liệu đã có** và hiển thị — không 
 | Agent | `/dashboard/agents` | Ba vai AI làm gì; **điểm theo agent trên bộ eval** (precision của SE/QA/DevOps và từng công cụ static); **chỉ số theo vai trên mọi lần chạy** (nhận xét thô → giữ → vào báo cáo, tỷ lệ bị kiểm chứng loại, token) |
 | Lần chạy | `/dashboard/runs`, `/dashboard/runs/<id>` | Nhật ký từng lần review: từng vai gọi bao nhiêu lượt, sinh/giữ/loại bao nhiêu, token; danh sách nhận xét theo agent; nhận xét bị loại kèm lý do; file bị bỏ qua |
 
-API JSON đi kèm: `/dashboard/api/eval`, `/dashboard/api/runs`, `/dashboard/api/runs/<id>` — để trang tĩnh trên Firebase Hosting (hoặc bất kỳ front-end nào) dùng lại. Phần site tĩnh + Auth GitHub + nút "review thử" nằm ở `docs/FIREBASE_DEMO.md`.
+API JSON đi kèm: `/dashboard/api/eval`, `/dashboard/api/runs`, `/dashboard/api/runs/<id>` — để front-end khác dùng lại nếu cần.
 
 ## Chạy cục bộ
 
@@ -46,27 +46,11 @@ Dashboard không cần Redis/Postgres để hiển thị (chỉ webhook mới c�
 
 | `RUNLOG_BACKEND` | Hành vi |
 |---|---|
-| `auto` (mặc định) | Firestore nếu đặt `FIREBASE_CREDENTIALS`, không thì file JSON cục bộ |
+| `auto` (mặc định) | như `local` |
 | `local` | `RUNLOG_DIR` (mặc định `data/runs/`, đã gitignore), mỗi lần chạy một file `<thời điểm>_<run_id>.json` |
-| `firestore` | collection `FIRESTORE_COLLECTION` (mặc định `hermesqa_runs`); nếu credentials hỏng thì **tự rơi về local và cảnh báo** — review không bao giờ thất bại vì log |
 | `off` | không ghi |
 
 Đặt `HERMESQA_RUN_ID=<id>` để ép run_id (job demo trên web và run log dùng chung id). Document được tạo ngay lúc bắt đầu với `status: "running"` và cập nhật `steps`/`current` theo từng bước (static → từng vai → hậu xử lý), kết thúc `status: "done"` hoặc `"failed"`.
-
-### Cài Firebase (Firestore) cho run log
-
-1. Tạo project tại console.firebase.google.com → **Firestore Database** → Create database, chế độ *Native*, vị trí gần (asia-southeast1).
-2. Project settings → Service accounts → **Generate new private key** → tải file JSON, đặt ngoài repo (ví dụ `secrets/firebase-sa.json`).
-3. Trong `.env`:
-   ```
-   RUNLOG_BACKEND=firestore
-   FIREBASE_CREDENTIALS=secrets/firebase-sa.json
-   FIRESTORE_COLLECTION=hermesqa_runs
-   ```
-4. Chạy một lần CLI; mở Firestore console sẽ thấy document `hermesqa_runs/<run_id>`.
-5. Security rules cho trang public chỉ đọc: cho phép `read` collection `hermesqa_runs`, cấm `write` từ client (worker ghi bằng service account nên không qua rules). File `firestore.rules` ở gốc repo.
-
-Thư viện: `firebase-admin>=6.5` (trong `requirements.txt`). Lưu ý phiên bản: firebase-admin 7.x ghim `httpx==0.28.1`, nên `openai` phải ≥ 1.58 (bản 1.51 vỡ với httpx 0.28) — `requirements.txt` đã ghim đúng, đừng cài lẻ.
 
 ### Cấu trúc một document run log
 
@@ -99,7 +83,6 @@ Thư viện: `firebase-admin>=6.5` (trong `requirements.txt`). Lưu ý phiên b�
 }
 ```
 
-Firestore giới hạn 1 MiB/document: `findings` bị cắt ở 300 phần tử (có cờ `findings_truncated`).
 
 ## "Chấm điểm từng agent" nghĩa là gì trên trang này
 

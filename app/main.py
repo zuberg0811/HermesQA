@@ -23,7 +23,7 @@ STATIC_DIR = Path(__file__).parent / "web" / "static"
 
 app = FastAPI(title="HermesQA - AI Code Reviewer", version="0.1.0")
 app.include_router(dashboard_router)       # trang kỹ thuật: /dashboard
-install_demo(app)                          # nút "Kiểm tra code": /demo/* (+ CORS nếu có site ngoài, docs/FIREBASE_DEMO.md)
+install_demo(app)                          # nút "Kiểm tra code": /demo/* (+ CORS nếu đặt DEMO_CORS_ORIGINS)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 queue = Queue("reviews", connection=Redis.from_url(settings.redis_url))
 
