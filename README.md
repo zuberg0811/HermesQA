@@ -134,7 +134,7 @@ pip install pytest && pytest -q
 ```
 
 ## 6. Eval cho đồ án
-Bộ eval hoàn chỉnh nằm trong [`eval/`](eval/README.md): 35 PR có lỗi biết trước (security/devops/bug/test/style) + ground truth tự sinh + script chấm precision/recall/F1, thời gian và token/PR cho 3 cấu hình.
+Bộ eval hoàn chỉnh nằm trong [`eval/`](eval/README.md): 41 PR có lỗi biết trước (security/devops/bug/test/style; 10 case riêng cho chuyên môn QA) + ground truth tự sinh + script chấm precision/recall/F1, thời gian và token/PR cho 3 cấu hình.
 ```bash
 python eval/make_dataset.py                 # sinh dataset + ground_truth.json
 python eval/run_eval.py --configs static    # rồi: --configs llm,both (cần LLM_API_KEY)

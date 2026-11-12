@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-5"
     anthropic_effort: str = "medium"   # low | medium | high | xhigh | max
+    # Gọi lại khi nhà cung cấp LLM quá tải (app.review.agent.transient_wait): 503/529/timeout -> đợi
+    # llm_retry_wait × lần rồi gọi lại, tối đa llm_retry_attempts lần. Vai vẫn lỗi thì pipeline chạy lại
+    # CẢ VAI một lần sau khi các vai khác xong, cách role_retry_wait giây (-1 = tắt).
+    llm_retry_wait: int = 25
+    llm_retry_attempts: int = 2
+    role_retry_wait: int = 20
 
     # Bước kiểm chứng sau khi LLM sinh finding:
     #   factcheck = mặc định GIỮ, chỉ bỏ khi diff chứng minh sai (có bằng chứng kiểm được bằng code)
@@ -61,6 +67,9 @@ class Settings(BaseSettings):
     # Policy defaults
     max_comments_per_pr: int = 15
     min_confidence: float = 0.6
+    # Ngưỡng confidence riêng theo vai, đè lên min_confidence khi CAO HƠN: "QA=0.7,DevOps=0.6". QA có precision
+    # thấp nhất trên eval (0,44–0,70 so với SE 0,79–1,0) nên phải chắc hơn mới được đăng. Trống = chỉ dùng min_confidence.
+    min_confidence_by_role: str = "QA=0.7"
     min_severity_to_comment: str = "medium"
     block_on_critical: bool = False
     # Học từ 👎 (app.review.calibrate): một loại nhận xét (luật + thư mục) bị 👎 ít nhất feedback_min_rejects lần
@@ -118,6 +127,19 @@ class Settings(BaseSettings):
             self.llm_base_url = p["base_url"]
         if p.get("api_key"):
             self.llm_api_key = p["api_key"]
+
+    def min_confidence_roles(self) -> dict[str, float]:
+        """{vai: ngưỡng} từ min_confidence_by_role ("QA=0.7,DevOps=0.6"); phần không hợp lệ bị bỏ qua."""
+        out: dict[str, float] = {}
+        for part in (self.min_confidence_by_role or "").split(","):
+            if "=" not in part:
+                continue
+            k, v = part.split("=", 1)
+            try:
+                out[k.strip()] = float(v)
+            except ValueError:
+                continue
+        return out
 
     @property
     def skills_dir(self) -> Path:

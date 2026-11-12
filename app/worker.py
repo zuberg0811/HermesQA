@@ -121,7 +121,8 @@ def review_pull_request(job: dict):
                 ctx.step("calibrate", f"hạ confidence {len(adjusted)} nhận xét theo 👎 trước đây")
         except Exception as e:  # học hỏi không được làm hỏng review
             log.warning("calibrate failed: %s", e)
-        inline, overflow = postprocess.apply_policy(all_f, files, settings.min_confidence, settings.min_severity_to_comment, max_comments)
+        inline, overflow = postprocess.apply_policy(all_f, files, settings.min_confidence, settings.min_severity_to_comment, max_comments,
+                                                    min_conf_by_role=settings.min_confidence_roles())
         conclusion = postprocess.conclusion(inline + overflow, block)
         # Chỉ đăng comment CHƯA từng đăng lên PR này. Kết luận (conclusion) vẫn tính trên toàn bộ:
         # lỗi cũ chưa sửa vẫn phải chặn merge, chỉ là không nhắc lại lần nữa.

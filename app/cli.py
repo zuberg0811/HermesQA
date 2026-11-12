@@ -175,7 +175,8 @@ def _review(a, diff: str, repo_dir: str) -> int:
 
     step("postprocess", "gộp trùng, lọc theo ngưỡng")
     all_f = postprocess.dedupe(static + res.findings)
-    inline, overflow = postprocess.apply_policy(all_f, files, settings.min_confidence, settings.min_severity_to_comment, cfg.max_comments or settings.max_comments_per_pr)
+    inline, overflow = postprocess.apply_policy(all_f, files, settings.min_confidence, settings.min_severity_to_comment, cfg.max_comments or settings.max_comments_per_pr,
+                                                min_conf_by_role=settings.min_confidence_roles())
     final = inline + overflow
     for f in final:
         f.fingerprint = postprocess.fingerprint(f)

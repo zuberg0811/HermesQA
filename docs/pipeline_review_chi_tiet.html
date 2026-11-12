@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>HermesQA — lưu đồ review: định tuyến, LLM, hậu xử lý</title>
+<style>
+  html, body { margin: 0; background: #f7f8fb; font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+  body { width: 1900px; }
+  svg { display: block; }
+  text { fill: #1f2937; }
+  .title { font-size: 30px; font-weight: 700; }
+  .subtitle { font-size: 15px; fill: #5b6472; }
+  .lane-bg { fill: #ffffff; stroke: #d9dee7; stroke-width: 1.5; }
+  .lane-label { font-size: 16px; font-weight: 700; fill: #ffffff; }
+  .lane-sub { font-size: 12px; fill: #ffffff; opacity: .9; }
+  .node-text { font-size: 13.5px; }
+  .node-text.b { font-weight: 700; font-size: 14px; }
+  .side-text { font-size: 12.3px; fill: #374151; }
+  .edge-label { font-size: 11.5px; fill: #475569; font-weight: 600; }
+  .edge { fill: none; stroke: #475569; stroke-width: 2; }
+  .edge.no { stroke: #b45309; stroke-dasharray: 6 4; }
+  .edge.loop { stroke: #6d28d9; stroke-dasharray: 2 4; }
+  .legend-text { font-size: 12.5px; fill: #475569; }
+  .small { font-size: 11.5px; fill: #5b6472; }
+</style>
+</head>
+<body>
+<svg id="c" width="1900" height="1520" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const svg = document.getElementById('c');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+function text(x, y, lines, cls = 'node-text', anchor = 'middle', lh = 17) {
+  const t = el('text', { x, y, 'text-anchor': anchor, class: cls });
+  const n = lines.length;
+  lines.forEach((ln, i) => {
+    const s = el('tspan', { x, dy: i === 0 ? -((n - 1) * lh) / 2 : lh }, t);
+    if (typeof ln === 'object') { s.setAttribute('class', ln.cls); s.textContent = ln.t; }
+    else s.textContent = ln;
+  });
+  return t;
+}
+
+const KIND = {
+  io:    { fill: '#e8f0fe', stroke: '#2563eb' },
+  proc:  { fill: '#ffffff', stroke: '#475569' },
+  llm:   { fill: '#ede4ff', stroke: '#6d28d9' },
+  dec:   { fill: '#fff7dc', stroke: '#b7791f' },
+  out:   { fill: '#fdebe0', stroke: '#c2410c' },
+  drop:  { fill: '#f1f5f9', stroke: '#94a3b8' },
+  store: { fill: '#e9edf3', stroke: '#64748b' },
+  guard: { fill: '#fdecec', stroke: '#b91c1c' },
+};
+const nodes = {};
+function node(id, kind, cx, cy, w, h, lines, opts = {}) {
+  const k = KIND[kind];
+  if (kind === 'dec') {
+    el('polygon', { points: `${cx},${cy - h / 2} ${cx + w / 2},${cy} ${cx},${cy + h / 2} ${cx - w / 2},${cy}`,
+      fill: k.fill, stroke: k.stroke, 'stroke-width': 2 });
+  } else if (kind === 'io') {
+    const s = 14;
+    el('polygon', { points: `${cx - w / 2 + s},${cy - h / 2} ${cx + w / 2},${cy - h / 2} ${cx + w / 2 - s},${cy + h / 2} ${cx - w / 2},${cy + h / 2}`,
+      fill: k.fill, stroke: k.stroke, 'stroke-width': 2 });
+  } else {
+    el('rect', { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: kind === 'llm' ? h / 2 : 9,
+      fill: k.fill, stroke: k.stroke, 'stroke-width': kind === 'proc' ? 1.8 : 2,
+      'stroke-dasharray': kind === 'drop' ? '5 3' : 'none' });
+  }
+  const cls = opts.cls || (kind === 'drop' || kind === 'store' || kind === 'guard' ? 'side-text' : 'node-text');
+  text(cx, cy + 5, lines, cls, 'middle', opts.lh || (cls === 'side-text' ? 15 : 17));
+  nodes[id] = { cx, cy, w, h, kind };
+  return nodes[id];
+}
+function anchor(n, side) {
+  const { cx, cy, w, h } = n;
+  return side === 'l' ? [cx - w / 2, cy] : side === 'r' ? [cx + w / 2, cy]
+       : side === 't' ? [cx, cy - h / 2] : [cx, cy + h / 2];
+}
+function path(points, cls = 'edge', label = null, labelAt = 0.5, dy = -6) {
+  const d = points.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' ');
+  el('path', { d, class: cls, 'marker-end': 'url(#arr)' });
+  if (label) {
+    const [a, b] = [points[0], points[1]];
+    const x = a[0] + (b[0] - a[0]) * labelAt, y = a[1] + (b[1] - a[1]) * labelAt;
+    const vertical = Math.abs(b[0] - a[0]) < 1;   // đoạn dọc: đặt nhãn lệch sang phải, không đè lên đường
+    const t = el('text', { x: vertical ? x + 8 : x, y: vertical ? y + 4 : y + dy,
+                           'text-anchor': vertical ? 'start' : 'middle', class: 'edge-label' });
+    t.textContent = label;
+  }
+}
+function link(a, sa, b, sb, cls = 'edge', label = null, labelAt = 0.5, dy = -6) {
+  const p = anchor(nodes[a], sa), q = anchor(nodes[b], sb);
+  path([p, q], cls, label, labelAt, dy);
+}
+
+const defs = el('defs', {});
+const m = el('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' }, defs);
+el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#475569' }, m);
+
+// ---------- tiêu đề ----------
+text(40, 48, ['HermesQA — lưu đồ một lần review: từ diff đến comment trên PR'], 'title', 'start');
+text(40, 76, ['Ba làn nối tiếp nhau. Ô trắng = xử lý bằng mã · ô tím bo tròn = một lượt gọi model · hình thoi = quyết định · ô xám đứt nét = nhánh bị bỏ hoặc chuyển sang report · mũi tên nâu đứt = nhánh "không".'], 'subtitle', 'start');
+
+// ---------- làn ----------
+const LANES = [
+  { y: 100, h: 380, color: '#7c3aed', title: 'ĐỊNH TUYẾN', sub: ['& CHUẨN BỊ', '', 'chọn vai · lọc file', 'che bí mật · chia lô', '', 'không gọi LLM'] },
+  { y: 500, h: 430, color: '#6d28d9', title: 'REVIEW BẰNG LLM', sub: ['& KIỂM CHỨNG', '', 'mỗi vai × mỗi lô', '1 lượt review', '+ 1 lượt fact-check'] },
+  { y: 950, h: 390, color: '#b7791f', title: 'LỌC, XẾP HẠNG', sub: ['& CHỌN COMMENT', '', 'gộp trùng · ngưỡng', 'trần số comment', '', 'không gọi LLM'] },
+];
+for (const L of LANES) {
+  el('rect', { x: 30, y: L.y, width: 1845, height: L.h, rx: 14, class: 'lane-bg' });
+  el('path', { d: `M44,${L.y} h136 v${L.h} h-136 a14,14 0 0 1 -14,-14 v${-(L.h - 28)} a14,14 0 0 1 14,-14 z`, fill: L.color });
+  const lines = [{ t: L.title, cls: 'lane-label' }, ...L.sub.map(s => ({ t: s, cls: 'lane-sub' }))];
+  text(105, L.y + L.h / 2 + 4, lines, 'lane-label', 'middle', 18);
+}
+
+// ====================== LÀN 1: ĐỊNH TUYẾN ======================
+let cy = 205;
+node('diff',  'io',   300,  cy, 200, 70, ['Diff của PR', { t: 'file thay đổi, đã bỏ ignore', cls: 'small' }]);
+node('roles', 'proc', 550,  cy, 210, 70, [{ t: 'Chọn vai theo loại file', cls: 'node-text b' }, { t: 'SE · QA · DevOps', cls: 'small' }]);
+node('gate',  'dec',  810,  cy, 210, 96, ['File được', 'gửi LLM?']);
+node('mask',  'proc', 1060, cy, 210, 70, [{ t: 'Che dòng bí mật', cls: 'node-text b' }, { t: 'gitleaks đã đánh dấu', cls: 'small' }]);
+node('split', 'proc', 1310, cy, 210, 70, [{ t: 'Chia file cho từng vai', cls: 'node-text b' }, { t: 'mỗi vai chỉ xem file chuyên môn', cls: 'small' }]);
+node('batch', 'proc', 1560, cy, 210, 70, [{ t: 'Ngữ cảnh + chia lô', cls: 'node-text b' }, { t: '±30 dòng · lô ≤ 60k ký tự', cls: 'small' }]);
+node('out1',  'out',  1775, cy, 150, 70, [{ t: 'Lô theo vai', cls: 'node-text b' }, { t: 'patch + context', cls: 'small' }]);
+
+link('diff', 'r', 'roles', 'l');
+link('roles', 'r', 'gate', 'l');
+link('gate', 'r', 'mask', 'l', 'edge', 'có');
+link('mask', 'r', 'split', 'l');
+link('split', 'r', 'batch', 'l');
+link('batch', 'r', 'out1', 'l');
+
+let sy = 385;
+node('roles_note', 'store', 550, sy, 230, 78, ['code → SE + QA', 'chỉ test → QA · hạ tầng → + DevOps', 'giao với roles trong .hermesqa.yml']);
+node('skip',  'drop', 810, sy, 230, 78, ['Bỏ, ghi lý do vào report:', 'bí mật (.env, *.pem, secrets/…)', 'sinh tự động (lockfile, dist/…)']);
+node('split_note', 'store', 1310, sy, 230, 62, ['SE: code · QA: code + test', 'DevOps: Dockerfile, CI, dependency']);
+node('trunc', 'drop', 1560, sy, 230, 62, ['File > 30k ký tự: cắt bớt', 'và ghi "chưa review phần sau"']);
+link('gate', 'b', 'skip', 't', 'edge no', 'không', 0.5, -4);
+link('batch', 'b', 'trunc', 't', 'edge no', 'quá lớn', 0.5, -4);
+path([[550, cy + 35], [550, sy - 39]], 'edge loop');
+path([[1310, cy + 35], [1310, sy - 31]], 'edge loop');
+
+// ====================== LÀN 2: LLM ======================
+cy = 660;
+el('rect', { x: 200, y: 520, width: 1660, height: 395, rx: 12, fill: 'none', stroke: '#b79bf0', 'stroke-width': 1.5, 'stroke-dasharray': '8 5' });
+text(215, 542, [{ t: '↻  lặp: với mỗi vai được chọn  →  với mỗi lô của vai đó', cls: 'edge-label' }], 'edge-label', 'start');
+
+node('prompt', 'proc', 330,  cy, 200, 70, [{ t: 'Ghép prompt', cls: 'node-text b' }, { t: 'diff + context + hướng dẫn', cls: 'small' }]);
+node('llm1',   'llm',  575,  cy, 210, 70, [{ t: 'LLM review', cls: 'node-text b' }, { t: 'system = SKILL.md của vai', cls: 'small' }]);
+node('json',   'proc', 815,  cy, 190, 70, [{ t: 'Ép về JSON', cls: 'node-text b' }, { t: 'bỏ từng finding hỏng', cls: 'small' }]);
+node('pin',    'proc', 1050, cy, 200, 70, [{ t: 'Ghim dòng', cls: 'node-text b' }, { t: 'so khớp existing_code', cls: 'small' }]);
+node('llm2',   'llm',  1295, cy, 210, 70, [{ t: 'LLM fact-check', cls: 'node-text b' }, { t: 'chỉ đề nghị loại, kèm bằng chứng', cls: 'small' }]);
+node('proof',  'dec',  1550, cy, 210, 96, ['Bằng chứng', 'kiểm được?']);
+node('out2',   'out',  1775, cy, 150, 70, [{ t: 'Findings LLM', cls: 'node-text b' }, { t: 'đã kiểm chứng', cls: 'small' }]);
+
+link('prompt', 'r', 'llm1', 'l');
+link('llm1', 'r', 'json', 'l');
+link('json', 'r', 'pin', 'l');
+link('pin', 'r', 'llm2', 'l');
+link('llm2', 'r', 'proof', 'l');
+link('proof', 'r', 'out2', 'l', 'edge', 'không → giữ', 0.5, -10);
+
+node('src1', 'store', 330, 580, 200, 40, ['SKILL.md của vai']);
+path([[330, 600], [330, cy - 35]], 'edge');
+sy = 850;
+node('src3', 'store', 330, sy, 220, 92, ['Checklist theo loại file', '(+ phần học được, đã qua eval)', 'Ghi nhớ của repo, chọn theo lô', 'Tóm tắt static của lô']);
+path([[330, sy - 46], [330, cy + 35]], 'edge');
+
+node('retry', 'drop', 815, sy, 200, 56, ['JSON hỏng → gọi lại', 'đúng một lần']);
+path([[815, cy + 35], [815, sy - 28]], 'edge no');
+node('scope', 'drop', 1050, sy, 210, 56, ['Ngoài phạm vi lô → loại', 'không ghim được → kéo ≤ 3 dòng']);
+path([[1050, cy + 35], [1050, sy - 28]], 'edge no');
+node('guard', 'guard', 1295, sy, 220, 56, ['Bảo mật / bug mức high trở lên:', 'không bao giờ bị loại']);
+path([[1295, cy + 35], [1295, sy - 28]], 'edge loop');
+node('removed', 'drop', 1550, sy, 230, 56, ['Loại, ghi lý do + bằng chứng', 'vào report để đối chiếu']);
+link('proof', 'b', 'removed', 't', 'edge no', 'có', 0.5, -4);
+
+// ====================== LÀN 3: HẬU XỬ LÝ ======================
+cy = 1070;
+node('merge_in', 'io',   300,  cy, 200, 70, ['Finding static', { t: '+ findings LLM đã kiểm chứng', cls: 'small' }]);
+node('dedupe',   'proc', 545,  cy, 210, 70, [{ t: 'Gộp trùng vị trí', cls: 'node-text b' }, { t: 'cùng file, cách ≤ 2 dòng', cls: 'small' }]);
+node('calib',    'proc', 790,  cy, 210, 70, [{ t: 'Hạ confidence theo 👎', cls: 'node-text b' }, { t: 'loại nhận xét repo đã từ chối', cls: 'small' }]);
+node('thr',      'dec',  1040, cy, 210, 96, ['Đủ ngưỡng?', { t: 'conf ≥ 0.6 · sev ≥ medium', cls: 'small' }]);
+node('room',     'dec',  1295, cy, 220, 96, ['Có dòng trong diff', '& còn chỗ (≤ 15)?']);
+node('seen',     'dec',  1550, cy, 210, 96, ['Đã đăng ở lần', 'push trước?']);
+node('out3',     'out',  1775, cy, 150, 70, [{ t: 'Comment inline', cls: 'node-text b' }, { t: 'mới → đăng lên PR', cls: 'small' }]);
+
+link('merge_in', 'r', 'dedupe', 'l');
+link('dedupe', 'r', 'calib', 'l');
+link('calib', 'r', 'thr', 'l');
+link('thr', 'r', 'room', 'l', 'edge', 'có');
+link('room', 'r', 'seen', 'l', 'edge', 'có');
+link('seen', 'r', 'out3', 'l', 'edge', 'chưa');
+
+sy = 1260;
+node('fp', 'store', 545, sy, 230, 62, ['Static trước LLM; cùng category thì gộp,', 'SE bug + QA thiếu test thì giữ cả hai']);
+node('calib_note', 'store', 790, sy, 230, 62, ['👎 ≥ 2 lần và ≥ 67% phản hồi', '→ confidence × 0.5 · bảo mật không hạ']);
+node('below',    'drop', 1040, sy, 210, 56, ['Bỏ (dưới ngưỡng)']);
+node('overflow', 'drop', 1295, sy, 220, 56, ['Overflow: chỉ vào report', 'và phần tóm tắt']);
+node('repeat',   'drop', 1550, sy, 210, 56, ['Không đăng lại (dấu vân tay', 'trùng) · vẫn tính vào kết luận']);
+node('concl',    'out',  1775, sy, 150, 56, [{ t: 'Kết luận', cls: 'node-text b' }, { t: 'failure · neutral · success', cls: 'small' }]);
+path([[545, cy + 35], [545, sy - 31]], 'edge loop');
+path([[790, cy + 35], [790, sy - 31]], 'edge loop');
+link('thr', 'b', 'below', 't', 'edge no', 'không', 0.5, -4);
+link('room', 'b', 'overflow', 't', 'edge no', 'không', 0.5, -4);
+link('seen', 'b', 'repeat', 't', 'edge no', 'rồi', 0.5, -4);
+link('out3', 'b', 'concl', 't');
+link('repeat', 'r', 'concl', 'l');
+path([[1295, sy + 28], [1295, sy + 58], [1775, sy + 58], [1775, sy + 28]], 'edge');   // overflow vẫn tính vào kết luận
+
+// ====================== NỐI GIỮA CÁC LÀN ======================
+path([[1775, 240], [1775, 290], [1840, 290], [1840, 490], [215, 490], [215, 660], [230, 660]], 'edge');
+path([[1775, 695], [1775, 740], [1845, 740], [1845, 940], [300, 940], [300, 1035]], 'edge');
+
+// ---------- chú giải ----------
+const ly = 1365;
+text(40, ly, [{ t: 'Chú giải', cls: 'edge-label' }], 'edge-label', 'start');
+const items = [
+  ['io', 'dữ liệu vào'], ['proc', 'xử lý bằng mã, tất định'], ['llm', 'một lượt gọi model'],
+  ['dec', 'quyết định'], ['out', 'kết quả của làn'], ['drop', 'nhánh bị bỏ / chuyển sang report'],
+  ['store', 'quy tắc, nguồn tham chiếu'], ['guard', 'hàng rào an toàn'],
+];
+let lx = 40;
+items.forEach(([k, label]) => {
+  const s = KIND[k];
+  const y = ly + 18;
+  if (k === 'dec') el('polygon', { points: `${lx + 14},${y} ${lx + 28},${y + 10} ${lx + 14},${y + 20} ${lx},${y + 10}`, fill: s.fill, stroke: s.stroke, 'stroke-width': 1.5 });
+  else el('rect', { x: lx, y, width: 28, height: 20, rx: k === 'llm' ? 10 : 4, fill: s.fill, stroke: s.stroke, 'stroke-width': 1.5, 'stroke-dasharray': k === 'drop' ? '4 2' : 'none' });
+  const t = el('text', { x: lx + 36, y: y + 15, class: 'legend-text' }); t.textContent = label;
+  lx += 36 + label.length * 7.2 + 30;
+});
+text(40, ly + 62, [{ t: 'Mũi tên đậm: luồng chính · mũi tên nâu đứt: nhánh "không" · chấm tím: quy tắc áp dụng cho ô ngay trên.', cls: 'small' }], 'small', 'start');
+text(40, ly + 84, [{ t: 'Mỗi PR tốn (số vai × số lô) lượt review và tối đa chừng ấy lượt fact-check; mọi ô còn lại không gọi model. Eval (app.cli) và worker đi cùng đúng ba làn này. Ba làn ứng với ô 4, 5, 6 trong docs/pipeline.png.', cls: 'small' }], 'small', 'start');
+text(1860, ly + 84, [{ t: 'HermesQA · docs/pipeline_review_chi_tiet', cls: 'small' }], 'small', 'end');
+</script>
+</body>
+</html>

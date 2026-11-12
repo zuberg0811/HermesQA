@@ -13,10 +13,12 @@ Thứ tự bước (phần tất định in hoa):
   6. kiểm tra sự thật (LLM nêu căn cứ, PHẦN MỀM kiểm căn cứ) agent.verify
 """
 import logging
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from app.config import settings
+from app.review import testcheck
 from app.review.agent import AgentBackend, build_user_prompt, verify
 from app.review.diff_utils import ChangedFile, anchor_finding, file_context, render_patch
 from app.review.rules import resolve_rules
@@ -116,11 +118,16 @@ def run_llm_review(backend: AgentBackend, roles: list[str], files: list[ChangedF
     res.stats["redacted_lines"] = sum(len(v) for v in redact.values())
 
     seen_trunc: set[str] = set()
-    for role in roles:
+    # Bằng chứng về test cho vai QA (app.review.testcheck): quét repo một lần cho cả lần chạy, chỉ khi có QA.
+    tindex = testcheck.TestIndex(repo_dir, kept) if "QA" in roles else None
+
+    def run_role(role: str) -> None:
+        """Chạy trọn một vai. Ném lỗi khi một lô hỏng; findings / removed chỉ được ghi vào `res` khi cả vai
+        xong, để lần chạy lại (xem cuối hàm) không nhân đôi nhận xét của các lô đã qua."""
         role_files = files_for_role(role, kept)
         if not role_files:
             res.summaries[role] = "Không có file thuộc phạm vi của vai này."
-            continue
+            return
         items = [{"path": f.path,
                   "patch": render_patch(f, redact[f.path]),
                   "context": file_context(repo_dir, f.path, f.added_lines, redact=redact[f.path])}
@@ -131,7 +138,11 @@ def run_llm_review(backend: AgentBackend, roles: list[str], files: list[ChangedF
                 seen_trunc.add(t.path)
                 res.skipped.append(t)
 
+        rs = res.role_stats[role]
         notes: list[str] = []
+        found: list[Finding] = []
+        removed_all: list[dict] = []
+        raw_n = kept_n = removed_n = 0
         step(f"{role}:start", f"{len(role_files)} file, {len(batches)} lô")
         try:
             for batch in batches:
@@ -139,15 +150,18 @@ def run_llm_review(backend: AgentBackend, roles: list[str], files: list[ChangedF
                 # repo_memory: chuỗi (như cũ) hoặc callable(paths, role) -> chuỗi: memory chọn theo lô
                 # (memory.memory_for_batch) để ghi chú về file khác không chiếm chỗ trong prompt.
                 mem = repo_memory(paths, role) if callable(repo_memory) else repo_memory
+                extra = ""
+                if role == "QA" and tindex is not None:
+                    extra = testcheck.prompt_section(tindex, [by_path[p] for p in paths if p in by_path],
+                                                     se_present="SE" in roles)
                 prompt = build_user_prompt(pr_meta, batch, static_summary_for(static, set(paths)),
-                                           conventions, mem, resolve_rules(paths))
+                                           conventions, mem, resolve_rules(paths), extra=extra)
                 mark = getattr(backend, "last_usage", (0, 0))
                 out = backend.run(role, prompt)
                 res.stats["llm_calls"] += 1
                 res.stats["raw_findings"] += len(out.findings)
-                rs = res.role_stats[role]
                 rs["calls"] += 1
-                rs["raw"] += len(out.findings)
+                raw_n += len(out.findings)
                 tin, tout = _usage_since(backend, mark)
                 rs["tokens_in"] += tin; rs["tokens_out"] += tout
                 res.stats["tokens_in"] += tin; res.stats["tokens_out"] += tout
@@ -157,7 +171,7 @@ def run_llm_review(backend: AgentBackend, roles: list[str], files: list[ChangedF
                     f.file = _fix_path(f.file, paths)
                     if f.file not in paths:
                         res.stats["dropped_out_of_scope"] += 1
-                        res.removed.append({"role": role, "file": f.file, "line": f.line, "title": f.title,
+                        removed_all.append({"role": role, "file": f.file, "line": f.line, "title": f.title,
                                             "ground": "scope", "check": "file không nằm trong lô được giao"})
                         continue
                     res.stats["anchor_" + anchor_finding(f, by_path[f.file])] += 1
@@ -173,25 +187,57 @@ def run_llm_review(backend: AgentBackend, roles: list[str], files: list[ChangedF
                 tin, tout = _usage_since(backend, mark)
                 rs["tokens_in"] += tin; rs["tokens_out"] += tout
                 res.stats["tokens_in"] += tin; res.stats["tokens_out"] += tout
-                res.removed += removed
+                removed_all += removed
                 res.stats["removed_by_factcheck"] += len(removed)
-                rs["removed"] += len(removed)
-                rs["kept"] += len(out.findings)
+                removed_n += len(removed)
+                if role == "QA" and tindex is not None:
+                    # "Thiếu test" cho hàm mà file test của repo đã nhắc tới: phần mềm loại, không cần hỏi model.
+                    out.findings, dropped = testcheck.drop_missing_test_claims(out.findings, tindex, by_path, role)
+                    removed_all += dropped
+                    res.stats["removed_by_testcheck"] += len(dropped)
+                    removed_n += len(dropped)
+                kept_n += len(out.findings)
                 for f in out.findings:
                     f.file = _fix_path(f.file, paths)
                     if mode == "legacy":            # bản cũ sinh lại finding nên phải ghim lại
                         anchor_finding(f, by_path.get(f.file))
                     f.role, f.source = role, "llm"
-                res.findings += out.findings
+                found += out.findings
                 if out.summary:
                     notes.append(out.summary)
-        except Exception as e:  # một vai lỗi (LLM quá tải, JSON hỏng) không được làm hỏng cả review
-            log.exception("role %s failed: %s", role, e)
-            res.failed_roles.append(role)
-            res.role_stats[role]["failed"] += 1
-            step(f"{role}:failed", str(e)[:200])
-            res.summaries[role] = f"(lỗi khi chạy: {e})"
-            continue
+        finally:
+            # Ghi đè (không cộng dồn) để lần chạy lại không đếm trùng; calls / tokens cộng dồn vì là chi phí thật.
+            rs["raw"], rs["kept"], rs["removed"] = raw_n, kept_n, removed_n
+        res.findings += found
+        res.removed += removed_all
         res.summaries[role] = " ".join(notes) or "Không có nhận xét."
-        step(f"{role}:done", f"giữ {res.role_stats[role]['kept']}/{res.role_stats[role]['raw']} nhận xét")
+        step(f"{role}:done", f"giữ {kept_n}/{raw_n} nhận xét")
+
+    def mark_failed(role: str, e: Exception, retried: bool = False) -> None:
+        log.exception("role %s failed%s: %s", role, " (lần chạy lại)" if retried else "", e)
+        if role not in res.failed_roles:
+            res.failed_roles.append(role)
+        res.role_stats[role]["failed"] += 1
+        step(f"{role}:failed", str(e)[:200])
+        res.summaries[role] = f"(lỗi khi chạy: {e})"
+
+    for role in roles:
+        try:
+            run_role(role)
+        except Exception as e:  # một vai lỗi (LLM quá tải, JSON hỏng) không được làm hỏng cả review
+            mark_failed(role, e)
+
+    # Vai lỗi được chạy lại ĐÚNG MỘT LẦN sau khi các vai khác xong: cơn quá tải 503 của nhà cung cấp thường qua
+    # sau vài chục giây (log worker 2/11: 5/5 lần vai lỗi là 503 hoặc timeout). role_retry_wait < 0 = tắt.
+    if res.failed_roles and settings.role_retry_wait >= 0:
+        for role in list(res.failed_roles):
+            step(f"{role}:retry", f"đợi {settings.role_retry_wait}s rồi chạy lại vai")
+            time.sleep(settings.role_retry_wait)
+            try:
+                run_role(role)
+            except Exception as e:
+                mark_failed(role, e, retried=True)
+                continue
+            res.failed_roles.remove(role)
+            res.role_stats[role]["retried"] += 1
     return res

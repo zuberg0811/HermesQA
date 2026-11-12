@@ -44,7 +44,7 @@ def eval_env(profile: str | None = None) -> dict:
     truyền qua LLM_PROFILE để cùng một lệnh đo được nhiều model (Gemini, Muse Spark...) không phải sửa .env."""
     env = dict(os.environ)
     # Eval đo KHẢ NĂNG PHÁT HIỆN nên nới policy: giữ mọi severity, không lọc confidence.
-    env.update({"MIN_SEVERITY_TO_COMMENT": "low", "MIN_CONFIDENCE": "0.0",
+    env.update({"MIN_SEVERITY_TO_COMMENT": "low", "MIN_CONFIDENCE": "0.0", "MIN_CONFIDENCE_BY_ROLE": "",
                 "PYTHONIOENCODING": "utf-8"})
     if profile:
         env["LLM_PROFILE"] = profile

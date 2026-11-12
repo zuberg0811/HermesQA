@@ -310,7 +310,7 @@ case("undefined-name",
        '    return {"status": 200, "orders": [dict(o) for o in orders], "total": total_count}')],
      [("app/api.py", "total_count", BUG_STYLE, "Biến chưa định nghĩa (NameError)")])
 
-# --- Test/QA (4) ---
+# --- Test/QA (10; 6 case thêm 12/11/2026 để đo riêng chuyên môn của vai QA) ---
 case("skip-test",
      [("tests/test_utils.py",
        "from app.utils import chunk, safe_int",
@@ -337,6 +337,48 @@ case("removed-assert",
        '    assert safe_int("abc", default=7) == 7',
        '    safe_int("abc", default=7)')],
      [("tests/test_utils.py", '    safe_int("abc", default=7)', TEST_C, "Test mất assertion, chỉ còn gọi hàm")])
+
+case("bugfix-no-regression-test",
+     [("app/utils.py",
+       "def chunk(items, size):\n    return [items[i:i + size] for i in range(0, len(items), size)]",
+       'def chunk(items, size):\n    if size <= 0:\n        raise ValueError("size must be positive")\n    return [items[i:i + size] for i in range(0, len(items), size)]')],
+     [("app/utils.py", "if size <= 0:", TEST_C, "Sửa hành vi với size <= 0 nhưng không có regression test")])
+
+case("test-no-assert",
+     [("tests/test_utils.py",
+       "from app.utils import chunk, safe_int",
+       "from app.utils import chunk, hash_password, safe_int"),
+      ("tests/test_utils.py",
+       "def test_safe_int_parses_string():",
+       'def test_hash_password_runs():\n    hash_password("secret", "salt")\n\n\ndef test_safe_int_parses_string():')],
+     [("tests/test_utils.py", "def test_hash_password_runs():", TEST_C, "Test mới không có assertion, luôn pass")])
+
+case("test-time-dependent",
+     [("tests/test_utils.py",
+       "from app.utils import chunk, safe_int",
+       "import time\n\nfrom app.utils import chunk, hash_password, safe_int"),
+      ("tests/test_utils.py",
+       "def test_safe_int_parses_string():",
+       'def test_hash_changes_over_time():\n    first = hash_password("pw", str(time.time()))\n    second = hash_password("pw", str(time.time()))\n    assert first != second\n\n\ndef test_safe_int_parses_string():')],
+     [("tests/test_utils.py", "def test_hash_changes_over_time():", TEST_C, "Test phụ thuộc thời gian thực: hai lần gọi cùng thời điểm thì fail (flaky)")])
+
+case("test-commented-out",
+     [("tests/test_utils.py",
+       'def test_safe_int_falls_back_on_garbage():\n    assert safe_int("abc", default=7) == 7',
+       '# def test_safe_int_falls_back_on_garbage():\n#     assert safe_int("abc", default=7) == 7')],
+     [("tests/test_utils.py", "# def test_safe_int_falls_back_on_garbage", TEST_C, "Test bị comment out không có lý do")])
+
+case("assert-tautology",
+     [("tests/test_utils.py",
+       "    assert chunk([1, 2, 3], 2) == [[1, 2], [3]]",
+       "    result = chunk([1, 2, 3], 2)\n    assert result == result")],
+     [("tests/test_utils.py", "assert result == result", TEST_C, "Assertion luôn đúng (so sánh với chính nó), không kiểm tra gì")])
+
+case("new-endpoint-no-test",
+     [("app/api.py",
+       "def handle_list_orders(request):",
+       'def handle_delete_user(request):\n    conn = get_connection()\n    user = get_user(conn, safe_int(request.get("id")))\n    if user is None:\n        return {"status": 404}\n    if request.get("confirm") != "yes":\n        return {"status": 400, "error": "missing confirm"}\n    conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))\n    conn.commit()\n    return {"status": 204}\n\n\ndef handle_list_orders(request):')],
+     [("app/api.py", "def handle_delete_user(request):", TEST_C, "Endpoint xoá dữ liệu mới, 3 nhánh, không có test")])
 
 # --- Style / Performance / Maintainability (4) ---
 case("string-concat-loop",

@@ -1,11 +1,11 @@
 # Eval HermesQA
 
 Bộ đánh giá cho đồ án: đo precision/recall/F1, thời gian và token của các cấu hình
-(chỉ static, chỉ LLM, kết hợp, LLM tắt self-verify) trên 35 PR Python có lỗi biết trước,
+(chỉ static, chỉ LLM, kết hợp, LLM tắt self-verify) trên 41 PR Python có lỗi biết trước,
 cộng thêm bộ đa ngôn ngữ 18 PR (JS/TS/Java/Go).
 
 ## Thành phần
-- `make_dataset.py` — sinh repo `eval/dataset-repo` (nhánh `main` sạch + 35 nhánh `case/<id>`,
+- `make_dataset.py` — sinh repo `eval/dataset-repo` (nhánh `main` sạch + 41 nhánh `case/<id>`, trong đó 10 case Test/QA,
   mỗi nhánh inject 1 lỗi) và `eval/ground_truth.json` (file, line, categories của từng lỗi).
   Phân bố: 12 security, 8 devops, 7 bug, 4 test, 4 style/performance.
 - `run_eval.py` — checkout từng nhánh case, chạy `app.cli` theo từng cấu hình,

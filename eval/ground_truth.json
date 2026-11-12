@@ -424,6 +424,84 @@
     }
    ]
   },
+  "bugfix-no-regression-test": {
+   "branch": "case/bugfix-no-regression-test",
+   "truth": [
+    {
+     "file": "app/utils.py",
+     "line": 12,
+     "categories": [
+      "test"
+     ],
+     "note": "Sửa hành vi với size <= 0 nhưng không có regression test"
+    }
+   ]
+  },
+  "test-no-assert": {
+   "branch": "case/test-no-assert",
+   "truth": [
+    {
+     "file": "tests/test_utils.py",
+     "line": 12,
+     "categories": [
+      "test"
+     ],
+     "note": "Test mới không có assertion, luôn pass"
+    }
+   ]
+  },
+  "test-time-dependent": {
+   "branch": "case/test-time-dependent",
+   "truth": [
+    {
+     "file": "tests/test_utils.py",
+     "line": 14,
+     "categories": [
+      "test"
+     ],
+     "note": "Test phụ thuộc thời gian thực: hai lần gọi cùng thời điểm thì fail (flaky)"
+    }
+   ]
+  },
+  "test-commented-out": {
+   "branch": "case/test-commented-out",
+   "truth": [
+    {
+     "file": "tests/test_utils.py",
+     "line": 16,
+     "categories": [
+      "test"
+     ],
+     "note": "Test bị comment out không có lý do"
+    }
+   ]
+  },
+  "assert-tautology": {
+   "branch": "case/assert-tautology",
+   "truth": [
+    {
+     "file": "tests/test_utils.py",
+     "line": 10,
+     "categories": [
+      "test"
+     ],
+     "note": "Assertion luôn đúng (so sánh với chính nó), không kiểm tra gì"
+    }
+   ]
+  },
+  "new-endpoint-no-test": {
+   "branch": "case/new-endpoint-no-test",
+   "truth": [
+    {
+     "file": "app/api.py",
+     "line": 17,
+     "categories": [
+      "test"
+     ],
+     "note": "Endpoint xoá dữ liệu mới, 3 nhánh, không có test"
+    }
+   ]
+  },
   "string-concat-loop": {
    "branch": "case/string-concat-loop",
    "truth": [

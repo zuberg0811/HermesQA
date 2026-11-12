@@ -32,6 +32,9 @@ SEV_EMOJI = {"critical": "🚨", "high": "🔴", "medium": "🟠", "low": "🟡"
 
 # Hai finding cách nhau <= DEDUPE_LINE_TOL dòng trong cùng file được coi là cùng vị trí.
 DEDUPE_LINE_TOL = 2
+# Hai vai LLM cùng chỗ với hai nhãn trong họ này là MỘT lỗi được gọi hai tên (SE "bug: nuốt exception" + QA
+# "maintainability: nuốt lỗi" cùng dòng, đo 12/11/2026). "test" và "performance" là khía cạnh riêng -> giữ cả hai.
+_SAME_ASPECT = {"bug", "maintainability", "style", "security"}
 
 
 def _is_llm(f: Finding) -> bool:
@@ -45,9 +48,11 @@ def _same_spot(a: Finding, b: Finding) -> bool:
 def _is_duplicate(kept: Finding, new: Finding) -> bool:
     """Quy tắc gộp `new` vào `kept` (kept luôn đứng trước theo thứ tự sort: static trước LLM).
 
-    - Cùng nguồn (static-static, LLM-LLM): phải cùng category. Hai vai LLM (SE, QA)
-      cố ý báo hai khía cạnh khác nhau của cùng đoạn code (bug + thiếu test) —
-      gộp theo vị trí sẽ mất lỗi thật (đo được: mất 2 TP trên bộ Python).
+    - Cùng nguồn (static-static, LLM-LLM): phải cùng category, hoặc với LLM-LLM là
+      hai category cùng họ (_SAME_ASPECT). Hai vai LLM (SE, QA) cố ý báo hai khía
+      cạnh khác nhau của cùng đoạn code (bug + thiếu test) — gộp theo vị trí bất kể
+      nhãn sẽ mất lỗi thật (đo được: mất 2 TP trên bộ Python), nên "test" không
+      bao giờ bị gộp vào nhãn khác. Nhãn của finding bị gộp đi vào `categories`.
     - Khác nguồn (static tool vs LLM): cùng vị trí là đủ, VỚI điều kiện finding
       LLM không nghiêm trọng hơn finding static. Lý do gộp: hai bên dùng hai
       taxonomy khác nhau cho cùng một lỗi (ruff E711 gọi là "bug", LLM gọi là
@@ -73,6 +78,8 @@ def _is_duplicate(kept: Finding, new: Finding) -> bool:
         return kept.line == new.line
     if kept.category == new.category:
         return True
+    if _is_llm(kept) and _is_llm(new):
+        return kept.category in _SAME_ASPECT and new.category in _SAME_ASPECT
     if _is_llm(kept) == _is_llm(new):
         return False
     return SEVERITY_RANK[new.severity] <= SEVERITY_RANK[kept.severity]
@@ -111,11 +118,16 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
     return kept
 
 
-def apply_policy(findings: list[Finding], files: list[ChangedFile], min_conf: float, min_sev: str, max_comments: int):
+def apply_policy(findings: list[Finding], files: list[ChangedFile], min_conf: float, min_sev: str, max_comments: int,
+                 min_conf_by_role: dict[str, float] | None = None):
+    """Lọc theo ngưỡng rồi chia (đăng inline, phần dư). `min_conf_by_role` ({vai: ngưỡng}, xem
+    settings.min_confidence_by_role) chỉ đè min_conf khi cao hơn: vai hay báo nhầm (QA) phải chắc hơn mới được đăng."""
     by_path = {f.path: f for f in files}
+    by_role = min_conf_by_role or {}
     inline, overflow = [], []
     for f in sorted(findings, key=lambda x: (-SEVERITY_RANK[x.severity], -x.confidence)):
-        if f.confidence < min_conf or SEVERITY_RANK[f.severity] < SEVERITY_RANK[min_sev]:
+        threshold = max(min_conf, by_role.get(f.role, 0.0))
+        if f.confidence < threshold or SEVERITY_RANK[f.severity] < SEVERITY_RANK[min_sev]:
             continue
         cf = by_path.get(f.file)
         line = commentable_line(cf, f.line) if cf else None

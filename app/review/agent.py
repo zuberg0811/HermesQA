@@ -11,7 +11,7 @@ import subprocess
 import time
 from typing import Protocol
 
-from openai import OpenAI, RateLimitError
+from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
 from pydantic import ValidationError
 
 from app.config import settings
@@ -51,7 +51,7 @@ def load_skill(role: str) -> str:
 
 
 def build_user_prompt(pr_meta: dict, files_ctx: list[dict], static_summary: str, config_conventions: str,
-                      repo_memory: str, rules_text: str = "") -> str:
+                      repo_memory: str, rules_text: str = "", extra: str = "") -> str:
     parts = [f"# Pull Request #{pr_meta['pr_number']}: {pr_meta['title']}\n{pr_meta.get('body','')[:1500]}\n"]
     if config_conventions:
         parts.append(f"# Convention của repo (bắt buộc tuân theo)\n{config_conventions}\n")
@@ -59,6 +59,8 @@ def build_user_prompt(pr_meta: dict, files_ctx: list[dict], static_summary: str,
         parts.append(f"# Ghi nhớ từ các lần review trước của repo này\n{repo_memory}\n")
     if rules_text:
         parts.append(f"# Checklist theo loại file (bắt buộc, kể cả mục \"Không báo\")\n{rules_text}\n")
+    if extra:   # mục bổ sung theo vai, vd "Bằng chứng về test" cho QA (app.review.testcheck)
+        parts.append(extra.rstrip() + "\n")
     if static_summary:
         parts.append(f"# Static analysis đã phát hiện (KHÔNG lặp lại các lỗi này)\n{static_summary}\n")
     parts.append("# Các file thay đổi (bạn chỉ được nhận xét về các file này)\n")
@@ -92,6 +94,26 @@ def rate_limit_wait(err_text: str) -> float | None:
         return None
     delay = float(m.group(1))
     return delay + 1.0 if delay <= RATE_LIMIT_MAX_WAIT else None
+
+
+_TRANSIENT_STATUS = {500, 502, 503, 504, 529}
+
+
+def transient_wait(e: Exception, attempt: int) -> float | None:
+    """Số giây nên đợi trước khi gọi lại, hoặc None nếu lỗi không phải tạm thời (gọi lại vô ích).
+
+    - 429 theo phút: đợi đúng retryDelay nhà cung cấp báo; hạn mức NGÀY -> None.
+    - 5xx quá tải (Gemini 503 "high demand", 529 overloaded), timeout, đứt kết nối: SDK đã tự backoff vài giây
+      (max_retries=5) mà vẫn lỗi nghĩa là cơn quá tải dài hơn thế. Log worker 2/11 cho thấy 5 lần vai lỗi đều
+      thuộc nhóm này -> đợi llm_retry_wait × (lần + 1) giây rồi gọi lại (cải thiện vai QA, đề xuất 6).
+    """
+    if isinstance(e, RateLimitError):
+        return rate_limit_wait(str(e))
+    if isinstance(e, APIConnectionError):          # gồm APITimeoutError
+        return float(settings.llm_retry_wait * (attempt + 1))
+    if isinstance(e, APIStatusError) and getattr(e, "status_code", None) in _TRANSIENT_STATUS:
+        return float(settings.llm_retry_wait * (attempt + 1))
+    return None
 
 
 def parse_output(data: dict) -> AgentOutput:
@@ -166,16 +188,18 @@ class OpenAICompatBackend(_JsonBackend):
                     {"role": "user", "content": user_prompt}]
         # Gemini free tier có hạn mức THEO PHÚT (vd 15 req/phút) với retryDelay ~1 phút — dài hơn backoff
         # của SDK, nên tự đợi đúng thời gian được báo rồi thử lại; hạn mức NGÀY thì ném lỗi ngay.
-        for attempt in range(3):
+        # 503/529/timeout cũng được đợi rồi gọi lại (transient_wait), tối đa llm_retry_attempts lần.
+        attempts = max(1, settings.llm_retry_attempts + 1)
+        for attempt in range(attempts):
             try:
                 resp = self.client.chat.completions.create(model=settings.llm_model, temperature=0.1,
                                                            max_tokens=4000, messages=messages)
                 break
-            except RateLimitError as e:
-                wait = rate_limit_wait(str(e))
-                if wait is None or attempt == 2:
+            except (RateLimitError, APIStatusError, APIConnectionError) as e:
+                wait = transient_wait(e, attempt)
+                if wait is None or attempt == attempts - 1:
                     raise
-                log.warning("[%s] 429 theo phút, đợi %.0fs rồi thử lại", role, wait)
+                log.warning("[%s] %s — đợi %.0fs rồi thử lại (%d/%d)", role, type(e).__name__, wait, attempt + 1, attempts - 1)
                 time.sleep(wait)
         usage = getattr(resp, "usage", None)
         if usage:

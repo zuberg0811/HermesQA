@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>HermesQA — pipeline review một pull request</title>
+<!--
+  Nguồn của docs/pipeline.png. Mở file này trong Chrome, chụp toàn trang ở tỉ lệ 2x
+  (hoặc dùng chrome-devtools take_screenshot fullPage) rồi ghi đè docs/pipeline.png.
+-->
+<style>
+  html, body { margin: 0; background: #f7f8fb; font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+  body { width: 2000px; }
+  svg { display: block; }
+  text { fill: #1f2937; }
+  .title { font-size: 34px; font-weight: 700; }
+  .subtitle { font-size: 16px; fill: #5b6472; }
+  .box-title { font-size: 16px; font-weight: 700; }
+  .box-line { font-size: 13.5px; fill: #374151; }
+  .step-no { font-size: 16px; font-weight: 700; }
+  .group-title { font-size: 17px; font-weight: 700; fill: #334155; }
+  .edge { fill: none; stroke: #475569; stroke-width: 2.2; }
+  .edge.loop { stroke: #b45309; stroke-dasharray: 7 5; }
+  .edge.alt { stroke: #9ca3af; stroke-dasharray: 3 5; stroke-width: 1.8; }
+  .edge-label { font-size: 12px; fill: #475569; font-weight: 600; }
+  .edge-label.loop { fill: #b45309; }
+  .edge-label.alt { fill: #6b7280; }
+  .legend-text { font-size: 13px; fill: #475569; }
+  .note { font-size: 12.5px; fill: #5b6472; }
+  .pill { font-size: 11.5px; font-weight: 700; }
+</style>
+</head>
+<body>
+<svg id="c" width="2000" height="1420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const svg = document.getElementById('c');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+function text(x, y, s, cls, attrs = {}) {
+  const t = el('text', { x, y, class: cls, ...attrs });
+  t.textContent = s;
+  return t;
+}
+// Bảng màu theo loại khối (viền / nền / chữ tiêu đề)
+const C = {
+  input:   { stroke: '#2f5bea', fill: '#eef3ff', title: '#1e40af' },
+  prep:    { stroke: '#059669', fill: '#ecfdf5', title: '#065f46' },
+  llm:     { stroke: '#7c3aed', fill: '#f5f3ff', title: '#5b21b6' },
+  post:    { stroke: '#ca8a04', fill: '#fefce8', title: '#854d0e' },
+  out:     { stroke: '#ea580c', fill: '#fff7ed', title: '#9a3412' },
+  learn:   { stroke: '#d97706', fill: '#fffbeb', title: '#92400e' },
+  store:   { stroke: '#475569', fill: '#f1f5f9', title: '#1e293b' },
+  backend: { stroke: '#0f766e', fill: '#f0fdfa', title: '#134e4a' },
+  alt:     { stroke: '#9ca3af', fill: '#f9fafb', title: '#4b5563' },
+};
+function box(x, y, w, h, kind, title, lines = [], opts = {}) {
+  const c = C[kind];
+  el('rect', { x, y, width: w, height: h, rx: 12, fill: c.fill, stroke: c.stroke, 'stroke-width': opts.dashed ? 1.8 : 2.4, 'stroke-dasharray': opts.dashed ? '6 4' : 'none' });
+  let ty = y + 26;
+  if (opts.no !== undefined) {
+    text(x + 16, ty, opts.no, 'step-no', { fill: c.title });
+    text(x + 40, ty, title, 'box-title', { fill: c.title });
+  } else {
+    text(x + w / 2, ty, title, 'box-title', { fill: c.title, 'text-anchor': 'middle' });
+  }
+  ty += 22;
+  for (const ln of lines) {
+    text(opts.no !== undefined ? x + 16 : x + w / 2, ty, ln, 'box-line', opts.no !== undefined ? {} : { 'text-anchor': 'middle' });
+    ty += 19;
+  }
+  if (opts.pill) {
+    const pw = opts.pill.length * 7.2 + 18;
+    el('rect', { x: x + w - pw - 10, y: y + 9, width: pw, height: 20, rx: 10, fill: c.stroke });
+    text(x + w - pw / 2 - 10, y + 23, opts.pill, 'pill', { fill: '#fff', 'text-anchor': 'middle' });
+  }
+  return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, r: x + w, b: y + h };
+}
+// mũi tên
+const defs = el('defs', {});
+for (const [id, color] of [['arr', '#475569'], ['arrLoop', '#b45309'], ['arrAlt', '#9ca3af']]) {
+  const m = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' }, defs);
+  el('path', { d: 'M0,0 L10,5 L0,10 z', fill: color }, m);
+}
+function edge(d, cls = '', label = null, lx = 0, ly = 0, anchor = 'middle') {
+  const marker = cls.includes('loop') ? 'arrLoop' : cls.includes('alt') ? 'arrAlt' : 'arr';
+  el('path', { d, class: 'edge ' + cls, 'marker-end': `url(#${marker})` });
+  if (label) {
+    const lab = text(lx, ly, label, 'edge-label ' + cls, { 'text-anchor': anchor });
+    lab.setAttribute('paint-order', 'stroke'); lab.setAttribute('stroke', '#f7f8fb'); lab.setAttribute('stroke-width', 4);
+  }
+}
+const vline = (x, y1, y2) => edge(`M${x},${y1} L${x},${y2}`);
+const hline = (x1, x2, y) => edge(`M${x1},${y} L${x2},${y}`);
+
+// ---------- Tiêu đề ----------
+text(50, 60, 'HermesQA — pipeline review một pull request', 'title');
+text(50, 92, '3 vai SE / QA / DevOps · công cụ tĩnh trong sandbox · LLM qua server Claude (Claude Code headless) · comment inline lên PR · 5 lớp tự học', 'subtitle');
+
+// ---------- Cột trái: đầu vào ----------
+const LX = 50, LW = 380;
+text(LX, 150, 'ĐẦU VÀO', 'group-title');
+const wh = box(LX, 165, LW, 110, 'input', 'GitHub webhook', ['PR mở / cập nhật / reopen', '(GitHub App, chữ ký HMAC)']);
+const api = box(LX, 320, LW, 110, 'input', 'FastAPI api (app/main.py)', ['xác thực chữ ký HMAC', 'trả 202 ngay · đẩy job vào queue']);
+const rq = box(LX, 475, LW, 100, 'input', 'Redis queue (RQ)', ['worker nhận job từ hàng đợi']);
+const web = box(LX, 630, LW, 110, 'input', 'Trang web Kiểm tra code', ['dán code / dán diff / link GitHub', '(/, app/demo.py → chạy app.cli trong tiến trình con)']);
+const cli = box(LX, 770, LW, 100, 'input', 'CLI offline', ['python -m app.cli trên repo local', '(dev + eval/run_eval.py)']);
+text(LX, 892, 'hai đường trên chạy pipeline ngay trong tiến trình (không qua queue),', 'note');
+text(LX, 910, 'phần LLM dùng chung app/review/pipeline.py với worker', 'note');
+vline(wh.cx, wh.b, api.y - 2);
+vline(api.cx, api.b, rq.y - 2);
+
+// ---------- Khối worker ----------
+const WX = 500, WY = 150, WW = 900, WH = 960;
+el('rect', { x: WX, y: WY, width: WW, height: WH, rx: 16, fill: '#ffffff', stroke: '#94a3b8', 'stroke-width': 2, 'stroke-dasharray': '8 6' });
+text(WX + 24, WY + 34, 'Worker — app/worker.py  (phần LLM dùng chung app/review/pipeline.py với CLI và web demo)', 'box-title', { fill: '#1e293b' });
+const SX = WX + 30, SW = WW - 60;
+const s1 = box(SX, 205, SW, 76, 'prep', 'Clone PR head (depth 1) + đọc .hermesqa.yml', ['chọn vai, ignore glob, convention, max comments, block merge khi critical'], { no: '1' });
+const s2 = box(SX, 300, SW, 96, 'prep', 'Sandbox Docker (--network none): công cụ tĩnh + quét khoá hết hạn', ['semgrep · bandit · gitleaks · hadolint · ruff → chuẩn hoá thành Finding, chỉ giữ trong phạm vi diff', 'app/review/stale.py (thuần Python): khoá/chứng chỉ hết hạn, API lỗi thời'], { no: '2' });
+const s3 = box(SX, 415, SW, 76, 'learn', 'Học phản hồi từ PR trước  (lớp 1 tự học)', ['đọc reaction +1/−1 và reply trên comment của bot → ghi repo memory, hạ/nâng confidence'], { no: '3' });
+const s4 = box(SX, 510, SW, 76, 'llm', 'Router: chọn vai theo file thay đổi', ['SE: code · QA: code + test · DevOps: Dockerfile/CI/IaC · chia lô theo ngân sách ký tự'], { no: '4' });
+const s5 = box(SX, 605, SW, 150, 'llm', 'Agent LLM từng vai, từng lô  +  self-verify', [
+  'SKILL.md của vai làm system prompt · checklist theo loại file (rules + overlay) · repo memory chọn theo lô & vai (lớp 3)',
+  'mỗi lô: 1 lượt sinh nhận xét (JSON) → 1 lượt kiểm chứng căn cứ (agent.verify) → loại nhận xét không có bằng chứng',
+  'vai lỗi (503, timeout, JSON hỏng) được ghi failed_roles, các vai khác vẫn chạy',
+  'tokens vào/ra, số lượt gọi được ghi theo vai vào run log'], { no: '5' });
+const s6 = box(SX, 775, SW, 96, 'post', 'Hậu xử lý (app/review/postprocess.py)', [
+  'dedupe static + LLM → calibrate: hạ confidence nhận xét repo đã −1 nhiều lần (lớp 5)',
+  '→ lọc theo ngưỡng confidence / severity, giới hạn max comments, phần dư đưa vào report'], { no: '6' });
+const s7 = box(SX, 890, SW, 96, 'out', 'Đăng kết quả', [
+  'PR review inline (dấu ẩn hermesqa:fp) · Checks API (conclusion) · report Markdown',
+  'ghi run log: steps, counts, role_stats, findings, removed, skipped'], { no: '7' });
+const s8 = box(SX, 1005, SW, 76, 'learn', 'Reflect: agent tự rút 0–3 ghi chú về repo  (lớp 2)', ['ghi vào repo memory, lần review sau đọc lại'], { no: '8' });
+for (const [a, b] of [[s1, s2], [s2, s3], [s3, s4], [s4, s5], [s5, s6], [s6, s7], [s7, s8]]) vline(a.cx, a.b, b.y - 2);
+// đầu vào -> worker
+hline(rq.r, WX - 2, rq.cy);
+edge(`M${web.r},${web.cy} L${WX - 2},${web.cy}`);
+edge(`M${cli.r},${cli.cy} L${WX - 2},${cli.cy}`);
+
+// ---------- Backend LLM (cột trái, dưới đầu vào) ----------
+text(LX, 955, 'BACKEND LLM (app/review/agent.py)', 'group-title');
+const cs = box(LX, 970, LW, 146, 'backend', 'claude-server (đang dùng)', [
+  'claude-server/server.js · Node + Claude Agent SDK',
+  'Claude Code headless, tài khoản đã `claude login`',
+  'OpenAI-compatible · localhost:3100/v1',
+  'model claude-opus-5-5 · LLM_PROFILE=claudecode',
+  'Docker gọi qua host.docker.internal:3100']);
+const alt = box(LX, 1136, LW, 90, 'alt', 'Profile khác (đổi LLM_PROFILE)', [
+  'Gemini · OpenRouter · Anthropic API',
+  'Hermes CLI (AGENT_BACKEND=hermes_cli)'], { dashed: true });
+// s5 -> backend: ra mép trái worker, xuống theo khe giữa hai cột, vào đỉnh khối claude-server
+const GX = 465;
+edge(`M${s5.x},${s5.cy + 40} L${GX},${s5.cy + 40} L${GX},${cs.y - 24} L${cs.r - 40},${cs.y - 24} L${cs.r - 40},${cs.y - 2}`);
+text(GX - 8, cs.y - 40, 'OpenAICompatBackend.run(role, prompt) → JSON findings', 'edge-label', { 'text-anchor': 'start', transform: `rotate(-90 ${GX - 8} ${cs.y - 40})` });
+edge(`M${alt.cx},${alt.y - 2} L${alt.cx},${cs.b + 2}`, 'alt');
+
+// ---------- Cột phải ----------
+const RX = 1480, RW = 470;
+text(RX, 150, 'LƯU TRỮ · TỰ HỌC · ĐẦU RA', 'group-title');
+const pg = box(RX, 165, RW, 125, 'store', 'Postgres (app/memory.py) / data/runs', ['run log · repo memory (ghi chú người dạy', '+ ghi chú agent tự rút) · feedback +1/−1']);
+const l4 = box(RX, 330, RW, 170, 'learn', 'Lớp 4 tự học (offline, có cổng eval)', [
+  'app/review/learn_rules.py', 'gom bằng chứng −1 + ghi chú false_positive', '→ LLM đề xuất ≤5 dòng "Không báo" (overlay)', '→ chạy eval, precision không giảm mới promote']);
+const gh = box(RX, 560, RW, 125, 'out', 'Kết quả trên GitHub', ['comment inline trên PR · Checks API', '(block merge nếu critical) · tóm tắt review']);
+const rp = box(RX, 725, RW, 95, 'out', 'Report Markdown', ['reports/<owner>_<repo>_pr<N>_<sha>.md']);
+const wb = box(RX, 860, RW, 125, 'out', 'Trang web (app/web)', ['/ Kiểm tra code (kết quả job, lịch sử)', '/dashboard · /dashboard/runs/<id> (trang kỹ thuật)']);
+const ev = box(RX, 1025, RW, 95, 'store', 'Eval (eval/out*, eval/score.py)', ['precision / recall / F1 theo bộ, cấu hình, vai']);
+// s7 -> outputs
+edge(`M${s7.r},${s7.cy} L${gh.x - 2},${gh.cy + 20}`);
+edge(`M${s7.r},${s7.cy + 10} L${rp.x - 2},${rp.cy}`);
+edge(`M${s7.r},${s7.cy + 20} L${wb.x - 2},${wb.cy}`);
+edge(`M${s7.r},${s7.cy - 14} C${RX - 50},${s7.cy - 14} ${RX - 50},${pg.cy + 20} ${pg.x - 2},${pg.cy + 20}`, '', 'run log', RX - 60, 600, 'end');
+edge(`M${s7.r},${s7.cy + 32} C${RX - 40},${s7.cy + 32} ${RX - 40},${ev.cy} ${ev.x - 2},${ev.cy}`, '', 'eval: kết quả từng case → eval/out*', RX - 60, ev.cy - 14, 'end');
+// vòng tự học (nét đứt nâu)
+edge(`M${pg.x - 2},${pg.cy - 25} C${RX - 60},${pg.cy - 25} ${RX - 60},${s3.cy} ${s3.r + 2},${s3.cy}`, 'loop', 'repo memory + feedback', RX - 60, s3.cy - 10, 'end');
+edge(`M${pg.cx},${pg.b} L${pg.cx},${l4.y - 2}`, 'loop');
+edge(`M${l4.x - 2},${l4.cy} C${RX - 60},${l4.cy} ${RX - 60},${s5.cy - 30} ${s5.r + 2},${s5.cy - 30}`, 'loop', 'overlay checklist đã qua cổng eval', RX - 60, s5.cy - 42, 'end');
+edge(`M${s8.r},${s8.cy} C${RX - 30},${s8.cy} ${RX - 30},${pg.b + 14} ${pg.x + 60},${pg.b + 2}`, 'loop', 'ghi chú agent', RX - 40, s8.cy - 10, 'end');
+// feedback trên GitHub quay về Postgres: đi vòng mép phải, không cắt khối Lớp 4
+edge(`M${gh.r - 30},${gh.y} C${RX + RW + 48},${gh.y - 40} ${RX + RW + 48},${pg.cy + 30} ${pg.r + 2},${pg.cy + 30}`, 'loop', 'người review bấm +1/−1 hoặc reply → webhook → ingest_feedback', pg.r - 8, pg.b + 22, 'end');
+edge(`M${ev.r - 60},${ev.y} C${RX + RW + 22},${ev.y - 40} ${RX + RW + 22},${l4.b + 50} ${l4.r - 60},${l4.b + 2}`, 'loop', 'cổng eval: precision không giảm mới promote', l4.r - 8, l4.b + 22, 'end');
+
+// ---------- Chú giải ----------
+const LGY = 1290;
+text(50, LGY, 'Chú giải', 'group-title');
+const legend = [['input', 'đầu vào'], ['prep', 'chuẩn bị + tĩnh'], ['llm', 'LLM'], ['post', 'hậu xử lý'], ['out', 'đầu ra'], ['learn', 'tự học'], ['store', 'lưu trữ'], ['backend', 'backend LLM']];
+let lx = 50;
+for (const [k, name] of legend) {
+  el('rect', { x: lx, y: LGY + 18, width: 26, height: 20, rx: 5, fill: C[k].fill, stroke: C[k].stroke, 'stroke-width': 2 });
+  text(lx + 34, LGY + 33, name, 'legend-text');
+  lx += 34 + name.length * 7.5 + 28;
+}
+el('path', { d: `M50,${LGY + 70} L110,${LGY + 70}`, class: 'edge loop' }); text(120, LGY + 74, 'vòng tự học: dữ liệu lần trước quay lại lần sau', 'legend-text');
+el('path', { d: `M520,${LGY + 70} L580,${LGY + 70}`, class: 'edge alt' }); text(590, LGY + 74, 'cấu hình thay thế, không chạy mặc định', 'legend-text');
+text(50, LGY + 105, 'Cập nhật 12/11/2026: các vai chạy qua claude-server (Claude Code headless) thay cho Gemini; bước 2 thêm quét khoá hết hạn / code lỗi thời; trang web Kiểm tra code có lịch sử và trang kỹ thuật.', 'note');
+</script>
+</body>
+</html>
