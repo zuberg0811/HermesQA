@@ -1,5 +1,8 @@
-# Chạy bộ test khi push / mở PR. Không có Docker daemon trên runner mặc định nên nhóm test sandbox
-# (tests/test_sandbox_integration.py) tự bỏ qua; mọi thứ khác (pipeline, dedupe, stale, web, feedback...) chạy đủ.
+# Chạy bộ test khi push / mở PR, gồm hai job:
+#  - pytest: chưa build image sandbox nên nhóm tests/test_sandbox_integration.py tự bỏ qua; mọi thứ khác
+#    (pipeline, dedupe, stale, web, feedback...) chạy đủ.
+#  - docker: build image api/worker và image sandbox (bước deploy duy nhất của dự án là docker compose up --build),
+#    rồi chạy nhóm test sandbox trên image vừa build (semgrep, bandit, gitleaks, hadolint, ruff thật).
 # Biến môi trường tối thiểu do tests/conftest.py đặt (GITHUB_APP_ID, GITHUB_WEBHOOK_SECRET, SQLite in-memory).
 name: tests
 
@@ -27,3 +30,36 @@ jobs:
 
       - name: Chạy test
         run: python -m pytest -q -p no:cacheprovider
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image api/worker
+        run: docker build -t hermesqa:ci .
+
+      - name: Image api/worker import được app
+        # Không cần .env thật: chỉ kiểm image đủ phụ thuộc để nạp FastAPI app và CLI
+        run: >
+          docker run --rm
+          -e GITHUB_APP_ID=1 -e GITHUB_WEBHOOK_SECRET=ci -e DATABASE_URL=sqlite://
+          hermesqa:ci python -c "import app.main, app.cli, app.worker"
+
+      - name: Build image sandbox
+        run: docker build -t hermesqa-runner:latest runner/      # tag mặc định của settings.runner_image
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài phụ thuộc
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Test sandbox trên image vừa build
+        # -rs in lý do nếu có test bị bỏ qua; ở job này không được bỏ qua test nào
+        run: python -m pytest -q -p no:cacheprovider -rs tests/test_sandbox_integration.py
