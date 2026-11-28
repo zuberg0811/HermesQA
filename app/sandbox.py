@@ -8,6 +8,17 @@ from app.config import settings
 log = logging.getLogger("hermesqa.sandbox")
 
 
+def _container_user() -> str:
+    """uid:gid cho container. Trên POSIX dùng chính uid:gid của tiến trình gọi: container bỏ hết
+    capability (cap_drop ALL), nên root trong đó KHÔNG vượt được phân quyền file và không đọc/ghi được
+    thư mục 0700 của người khác (tempfile.mkdtemp tạo 0700; CI GitHub chạy bằng uid 1001). Chạy bằng
+    đúng chủ thư mục thì vừa đọc /src, ghi /out được, vừa không cần root. Worker trong Docker vốn là
+    root nên vẫn ra "0:0". Windows (Docker Desktop) không có getuid và bind mount bỏ qua phân quyền."""
+    if hasattr(os, "getuid"):
+        return f"{os.getuid()}:{os.getgid()}"
+    return "0"
+
+
 def run_static_analysis(repo_dir: str, out_dir: str, timeout: int = 600, targets: list[str] | None = None) -> str:
     """targets: đường dẫn tương đối của các file cần quét (thường là file trong diff).
     Bỏ trống -> quét cả repo. Finding ngoài file thay đổi vốn bị lọc bỏ ở tầng trên,
@@ -34,7 +45,8 @@ def run_static_analysis(repo_dir: str, out_dir: str, timeout: int = 600, targets
             os.path.abspath(repo_dir): {"bind": "/src", "mode": "ro"},
             os.path.abspath(out_dir): {"bind": "/out", "mode": "rw"},
         },
-        user="0",  # tools cần ghi /out; có thể hạ xuống uid thường nếu chown out_dir
+        user=_container_user(),
+        environment={"HOME": "/tmp"},        # uid không có trong /etc/passwd thì HOME là "/" (không ghi được); semgrep cần ghi ~/.semgrep
     )
     try:
         res = container.wait(timeout=timeout)
