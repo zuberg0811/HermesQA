@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>HermesQA WBS</title>
+<style>
+  html,body{margin:0;background:#fff;font-family:"Segoe UI",Arial,sans-serif;color:#111827}
+  .wrap{width:780px;padding:14px 10px}
+  .l0{margin:0 auto 6px;width:640px;text-align:center;background:#1f3a5f;color:#fff;border-radius:6px;padding:8px 10px;font-weight:700;font-size:15px}
+  .l0 small{display:block;font-weight:400;font-size:11.5px;opacity:.85}
+  .stem{width:2px;height:12px;background:#64748b;margin:0 auto}
+  .row{display:flex;gap:10px;justify-content:center;position:relative;padding-top:12px;margin-bottom:12px}
+  .row::before{content:"";position:absolute;top:0;height:2px;background:#64748b}
+  .r1::before{left:97px;right:97px}
+  .r2::before{left:195px;right:195px}
+  .col{width:182px;position:relative}
+  .col::before{content:"";position:absolute;top:-12px;left:50%;width:2px;height:12px;background:#64748b}
+  .l1{background:#dbe7f6;border:1.5px solid #2f5d8f;border-radius:6px;padding:6px 6px;font-weight:700;font-size:12.5px;text-align:center;min-height:34px;display:flex;align-items:center;justify-content:center}
+  .l2{margin:5px 0 0 10px;border-left:2px solid #94a3b8;padding-left:6px}
+  .l2 div{background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;padding:3px 5px;font-size:11.5px;margin-top:4px;line-height:1.25}
+  .legend{font-size:11px;color:#475569;text-align:center;margin-top:2px}
+</style></head><body><div class="wrap">
+<div class="l0">0 · HermesQA: hybrid static-analysis and multi-role LLM pull-request reviewer<small>Layer 0: project</small></div>
+<div class="stem"></div>
+<div class="row r1">
+  <div class="col"><div class="l1">1 · Research the domain and similar systems</div>
+    <div class="l2"><div>1.1 Literature review: code review, static analysis, LLM review</div><div>1.2 Study similar tools and benchmarks</div><div>1.3 Choose technologies and method</div><div>1.4 Specify requirements</div></div></div>
+  <div class="col"><div class="l1">2 · Build a safe end-to-end GitHub review pipeline</div>
+    <div class="l2"><div>2.1 GitHub App, webhook, queue, worker</div><div>2.2 Sandboxed static tools</div><div>2.3 Inline comments, check run, report</div><div>2.4 Secret exclusion and redaction</div></div></div>
+  <div class="col"><div class="l1">3 · Add role-based LLM agents with software checks</div>
+    <div class="l2"><div>3.1 SE, QA and DevOps roles; routing</div><div>3.2 Line anchoring by quoted code</div><div>3.3 Evidence-based fact-check</div><div>3.4 Merging, thresholds, comment cap</div></div></div>
+  <div class="col"><div class="l1">4 · Evaluate on constructed and real pull requests</div>
+    <div class="l2"><div>4.1 Injected-defect data sets</div><div>4.2 Scoring and configuration runs</div><div>4.3 Real-PR benchmark subset</div><div>4.4 Error analysis; cross-family judge</div></div></div>
+</div>
+<div class="row r2">
+  <div class="col"><div class="l1">5 · Learn from reviewer feedback safely</div>
+    <div class="l2"><div>5.1 Capture replies and reactions</div><div>5.2 Repository memory and agent notes</div><div>5.3 Confidence calibration</div><div>5.4 Checklist proposals behind an evaluation gate</div></div></div>
+  <div class="col"><div class="l1">6 · Provide front ends</div>
+    <div class="l2"><div>6.1 Technical dashboard</div><div>6.2 "Check code" page for non-specialists</div><div>6.3 Expired-key and outdated-code scan</div></div></div>
+  <div class="col"><div class="l1">7 · Test, deploy and report</div>
+    <div class="l2"><div>7.1 Automated tests and CI</div><div>7.2 Docker Compose deployment</div><div>7.3 Functional check and user test</div><div>7.4 Final report</div><div>7.5 Demonstration</div></div></div>
+</div>
+<div class="legend">Layer 1: objectives (blue) · Layer 2: activities (grey)</div>
+</div></body></html>

@@ -44,9 +44,10 @@
   4. Results and Discussion
 - VII. Evaluation and Conclusion
   1. Evaluation of Results
-  2. Lessons Learnt
-  3. Future Work
-  4. Conclusion
+  2. Legal, Social, Ethical and Professional Issues
+  3. Lessons Learnt
+  4. Future Work
+  5. Conclusion
 - VIII. References
 - IX. Appendices
 - Declaration of AI Use
@@ -75,6 +76,7 @@
 - Figure 20: DFD level 2 of process 4.0, multi-role LLM review
 - Figure 21: DFD level 2 of process 7.0, learning from human feedback
 - Figure 22: DFD level 2 of the "Check code" path
+- Figure 23: Work breakdown structure (Appendix D)
 
 ---
 
@@ -113,19 +115,19 @@ The same LLM stage (`run_llm_review` in `app/review/pipeline.py`) is called by t
 
 ## Aims and objectives
 
-The aim is to build a pull-request reviewer that combines deterministic tools with role-specialised LLM agents, and to measure, on both constructed and real pull requests, what each part contributes.
+The aim is to build a pull-request reviewer that combines deterministic static-analysis tools with role-specialised LLM agents, checks in software what the agents claim before anything is posted, and learns from reviewer feedback, and then to measure on both constructed and real pull requests what each part contributes.
 
-No numeric targets were set in advance in any project document (`[TO PROVIDE: proposal, if it set targets]`). The objectives are therefore stated with the evidence that is used to judge them, not with thresholds chosen after the results were known.
+Numeric targets were not fixed, because no baseline existed for this combination of tools and models. Each objective is instead tied to the evidence used to judge it. The seven objectives and their activity numbers are those of the project proposal and of the work breakdown structure in Appendix D.
 
-| # | Objective | Evidence |
-|---|---|---|
-| O1 | Review a GitHub pull request end to end | Real pull request with four review rounds (Chapter VI, 4.5) |
-| O2 | Never execute or leak the code under review | Sandbox settings, secret exclusion and redaction (Chapter V, 1.4) |
-| O3 | Make the combination of static tools and LLM roles at least as good as either alone | Three configurations on two injected-defect sets (Chapter VI, 4.1–4.2) |
-| O4 | Prevent the LLM from posting claims that the diff does not support | Anchoring and fact-check statistics; cross-family judge (Chapter VI, 2.2–2.3, 4.4) |
-| O5 | Measure on real pull requests | AACR-Bench subset and 20 public pull requests (Chapter VI, 4.3, 4.6) |
-| O6 | Learn from reviewer feedback without weakening security findings | Feedback experiment, memory A/B run, rule gate (Chapter VI, 4.5) |
-| O7 | Provide a front end for non-specialists and a technical dashboard | Web pages and functional check (Chapter V, 2; Chapter VI, 3.3) |
+| # | Objective | Main activities | Evidence in this report |
+|---|---|---|---|
+| 1 | Research the domain and similar systems | Literature on code review, static analysis, LLM review and LLM-as-a-judge; similar tools and benchmarks; choice of technologies; requirements | Chapter III; Chapter IV |
+| 2 | Build a safe end-to-end GitHub review pipeline | GitHub App, webhook, queue and worker; sandboxed static tools; comments, check run and report; secret exclusion and redaction | Chapter V, 1.1–1.4; Chapter VI, 4.5 (real pull request) |
+| 3 | Add role-based LLM agents whose output is checked by software | Roles, routing and checklists; anchoring by quoted code; fact-check with verified grounds; merging and thresholds | Chapter V, 1.2–1.3; Chapter VI, 2.2–2.4, 4.4 |
+| 4 | Evaluate on constructed and real pull requests | Injected-defect sets; three configurations; AACR-Bench subset with an LLM judge; manual reading and a cross-family judge | Chapter VI, 4.1–4.4, 4.6–4.7 |
+| 5 | Learn from reviewer feedback without weakening security findings | Replies and reactions; repository memory; confidence calibration; checklist proposals behind an evaluation gate | Chapter V, 1.5; Chapter VI, 4.5 |
+| 6 | Provide front ends for specialists and non-specialists | Technical dashboard; "Check code" page; outdated-code scanner | Chapter V, 2; Chapter IV, FR-3; Chapter VI, 4.6 |
+| 7 | Test, deploy and report | Unit and integration tests with CI; Docker Compose deployment; functional check; report and demonstration | Chapter VI, 1.4 and 3; this report |
 
 ## Report structure
 
@@ -1437,13 +1439,13 @@ In the evaluation of 15 October, 230 requests to Claude completed with no error,
 
 | # | Objective | Assessment | Basis |
 |---|---|---|---|
-| O1 | End-to-end review of a GitHub pull request | Met | Four rounds on a real pull request with inline comments and check runs |
-| O2 | Never execute or leak the code under review | Met by design; not penetration-tested | Sandbox settings; exclusion and redaction (two key lines redacted before the prompt in the trial of 20 November); no independent security test was done |
-| O3 | Combination at least as good as either part | Met on injected defects; not met on real pull requests | F1 86.4% against 79.1% and 76.2% (Python); 23.1% against 25.5% on AACR-Bench |
-| O4 | No unsupported claims posted | Largely met | All true positives on the exact line; 16 of 16 and 23 of 24 outside-label findings judged correct by a different model family. The fact-check itself removed almost nothing |
-| O5 | Measurement on real pull requests | Met, on a small sample | 15 pull requests with ground truth, 20 without |
-| O6 | Learning from feedback with security protected | Mechanism shown; benefit shown only for calibration | Calibration changed behaviour on a real pull request; memory showed no measurable gain; the checklist overlay learned nothing |
-| O7 | Front ends | Built and functionally checked; not tested with users | Functional check; no user acceptance test |
+| 1 | Research the domain and similar systems | Met | Literature review in four areas; two similar applications analysed from evidence in the repository; functional and non-functional requirements |
+| 2 | Safe end-to-end GitHub review pipeline | Met; security by design, not penetration-tested | Four review rounds on a real pull request with inline comments and check runs; code is read by tools but never executed; secret files excluded and two key lines redacted before the prompt in the trial of 20 November; no independent security test was done |
+| 3 | LLM agents whose output is checked by software | Largely met; the fact-check contributed little | All true positives placed on the exact line; 16 of 16 and 23 of 24 findings outside the labels judged correct by a judge from a different model family; the fact-check itself removed almost nothing |
+| 4 | Evaluation on constructed and real pull requests | Met; the combination wins on injected defects but not on real pull requests; the real sample is small | F1 86.4% against 79.1% (LLM) and 76.2% (static) on the Python set; 23.1% against 25.5% on the AACR-Bench subset; 15 real pull requests with ground truth and 20 without |
+| 5 | Learning from feedback with security protected | Mechanism shown; benefit shown only for calibration | Calibration changed behaviour on a real pull request; memory showed no measurable gain; the checklist overlay learned nothing that passed the gate; no layer can lower a security finding |
+| 6 | Front ends for specialists and non-specialists | Built and functionally checked; not tested with users | Dashboard and "Check code" page in the functional check of 12 November; 20 public pull requests reviewed through the page; no user acceptance test |
+| 7 | Test, deploy and report | Met; demonstration in preparation | 202 automated tests; CI jobs `pytest` and `docker` green on 29 November after a sandbox permission defect found by CI was fixed; Docker Compose deployment; functional check record; this report |
 
 ### 1.2 Strengths
 
@@ -1467,7 +1469,46 @@ In the evaluation of 15 October, 230 requests to Claude completed with no error,
 - **Two back ends are untested** (Hermes command line, Anthropic SDK).
 - **Reactions are read only at the next push.**
 
-## 2. Lessons Learnt
+## 2. Legal, Social, Ethical and Professional Issues
+
+The project proposal listed the issues that apply to a bot that reads other people's code, sends part of it to an external model and posts comments under its own name, each with a planned measure. The tables below record, for each issue, what the delivered system actually does. "Done" means the measure is in the code or was carried out; "Partly" is stated where only part of the plan was carried out, with the reason.
+
+### 2.1 Legal
+
+| Issue | Measure in the delivered system | Status |
+|---|---|---|
+| Personal data and confidential code. Diffs and pull-request text can contain names, credentials and business logic; sending them to a model provider is a transfer to a third party, regulated in Vietnam by Decree 13/2023/ND-CP and, for EU contributors, by the GDPR (Government of Vietnam, 2023; European Parliament and Council of the European Union, 2016) | Only the changed hunks, nearby context and the pull request's title and description are sent; commit authors' e-mail addresses are not. Secret files are excluded and lines flagged by Gitleaks are redacted before any prompt is built (Chapter V, 5.3). The database keeps findings, fingerprints and, for feedback, the reviewer's GitHub login and reply text (at most 2,000 characters), not whole files. The bot reviews only repositories where the owner installed it | Done for the measures listed. No formal data-protection impact assessment was made; a deployment beyond this project would need one. The free tier of Gemini, used for comparison and as a second judge, received only public code and the project's own sample repository |
+| Licences of third-party tools and rules. Semgrep is LGPL-2.1, Hadolint GPL-3.0, Bandit Apache-2.0, Ruff and Gitleaks MIT; the community Semgrep rules are under the Semgrep Rules License v1.0, which restricts their use in competing commercial services (Semgrep, n.d.) | Every tool runs as a separate program inside the sandbox image; none is linked into HermesQA. Versions are pinned in `runner/Dockerfile`. The project is academic and non-commercial | Done. The rule set would have to be reviewed before any commercial use |
+| Terms of service. The GitHub API, the model providers and the AACR-Bench data set have terms, rate limits and usage conditions (GitHub, n.d.) | The GitHub App asks only for read and write on pull requests and checks and read on contents and metadata; installation tokens are short-lived and removed from the clone's remote immediately after fetching; model calls retry with back-off on overload; AACR-Bench (Apache-2.0) is cited and used only for evaluation | Done |
+| Copyright of reviewed code. Evaluation on public pull requests reads code owned by others | The 20 public pull requests and the AACR-Bench repositories were reviewed locally or through the "Check code" page, which never posts to GitHub; no comment was placed on anyone else's repository. This report quotes only the few lines needed to discuss a result | Done |
+
+### 2.2 Social
+
+| Issue | Measure in the delivered system | Status |
+|---|---|---|
+| Over-reliance on automation. Reviewers may take a bot's silence as approval and stop reading carefully (Parasuraman and Manzey, 2010) | The bot never approves a pull request: it posts a comment review, or requests changes only when a repository has opted to block on critical findings, which is off by default. The report states the measured limits openly, including the low recall on real pull requests (Chapter VI, 4.3) | Done |
+| Noise and discouragement of contributors. Bots that post many comments annoy maintainers and can put off newcomers (Wessel et al., 2018) | At most 15 comments per pull request; only findings of medium severity or above with confidence of at least 0.6; a finding already posted is never posted again; kinds of finding that reviewers keep rejecting have their confidence lowered automatically (layer 5) | Done |
+| Accessibility for non-specialists. Students and junior developers may not understand tool output | The "Check code" page explains each finding in plain language, with its location described in words and a suggested fix | Partly: built and functionally checked, but not tested with users |
+
+### 2.3 Ethical
+
+| Issue | Measure in the delivered system | Status |
+|---|---|---|
+| Honest evaluation. It is easy to report a high score on examples one has written oneself | Results on real pull requests are reported next to those on injected defects; unfavourable results are kept (the combination loses on AACR-Bench; memory brought no measurable gain); the LLM judge was checked against a judge from another model family; every number cites its source | Done |
+| Transparency of automated comments. Readers should know that a comment comes from a machine and how sure it is | Comments come from the bot account `hermesqabot`, which GitHub marks as a bot, and show the source tool or role, the severity and the confidence (Figure 5) | Done |
+| Manipulation of the agent. Text in a pull request can try to instruct the model, a form of indirect prompt injection (Greshake et al., 2023) | Software, not the model, decides where a comment goes and whether a removal is justified; security findings and bugs of high severity cannot be removed by the fact-check; no learning layer can disable a security finding, and the agent may not write notes that mute security checks | Partly: the design limits what an injected instruction can achieve, but no dedicated prompt-injection test was run |
+| Use of AI in the project itself | AI assistants were used for parts of the code and of the writing; this is stated in the Declaration of AI Use. Commit messages and the dated reports in `docs/` record what was changed and how it was checked | Done `[TO CONFIRM: wording of the declaration]` |
+
+### 2.4 Professional
+
+| Issue | Measure in the delivered system | Status |
+|---|---|---|
+| Codes of conduct. The BCS Code of Conduct and the ACM Code of Ethics require competence, honesty about one's work and regard for the public interest, including security (BCS, n.d.; ACM, 2018) | Claims are limited to what was measured; section 1.3 of this chapter lists what the tool cannot find; security findings are protected from every automatic reduction | Done |
+| Handling of credentials. The project uses a GitHub App private key, a webhook secret and model access | `.env` and `secrets/` are excluded from version control and the private key is kept outside the repository. On 29 November GitHub push protection blocked a push because a test fixture contained a realistic fake AWS key, which shows the safeguard working; the fixture was then marked as test data | Partly: the proposal also planned to scan the project's own repository with Gitleaks in CI, which was not added |
+| Engineering practice. A reviewer that is itself poorly engineered would not be credible | Version control with descriptive commits; automated tests that go through the real product path; CI with a job that runs the sandbox tests on the built image; reproducible evaluation commands and dated result reports | Done |
+| Time management. The project ran alongside other modules with their own deadlines | Work was planned by week with optional items marked to be dropped first (Appendix D); progress was recorded in dated reports | Partly: only one weekly report (7 October) was written; later progress is recorded in experiment reports and in the commit history |
+
+## 3. Lessons Learnt
 
 - **A passing unit test does not show that the function is called.** The filter that was tested and never wired in cost a day and changed how tests were written.
 - **Read the false positives.** Every substantial improvement came from reading individual findings, not from the summary table: the duplicate labels, the circular fact-check, the reversed diff.
@@ -1478,7 +1519,7 @@ In the evaluation of 15 October, 230 requests to Claude completed with no error,
 - **Filters interact.** Each stage was sensible alone: the tool's severity, the instruction not to repeat tools, the posting threshold. Together they dropped a hard-coded password that two of them had seen. Stages have to be tested together on concrete defects, not only one by one.
 - **Long runs need operational care.** A laptop that sleeps produces a 28,834-second "timeout"; a small script that keeps Windows awake during evaluations (`tools/keep_awake.py`) was added for this.
 
-## 3. Future Work
+## 4. Future Work
 
 1. **Single-line logic checks.** Add to the Python checklist the patterns missed on the diff-level issues (extra arguments, dictionary access without a default, concatenation with an empty condition, cache keys), and accept the change only through the evaluation gate.
 2. **Secrets past the severity threshold.** Raise Bandit B105–B107 to high or exempt secret findings from the threshold, and add a hard-coded-password case to the evaluation set.
@@ -1492,7 +1533,7 @@ In the evaluation of 15 October, 230 requests to Claude completed with no error,
 10. **Deployment** on a server with a fixed webhook address and an API key for the model, and support for GitLab and Bitbucket.
 11. **Suggestion blocks** that the author can apply with one click.
 
-## 4. Conclusion
+## 5. Conclusion
 
 HermesQA is a working pull-request reviewer that runs static tools in a sandbox, routes a change to role-specialised LLM agents, places and checks their findings in software, and adjusts to reviewer feedback. On constructed pull requests the combination of tools and agents was better than either alone, with nearly every injected defect found and with the "false positives" that remained mostly being correct remarks outside the answer key. On real pull requests it found about a fifth of the issues that engineers had confirmed, the static tools added nothing, and the choice of model mattered far more than any stage of the pipeline.
 
@@ -1504,13 +1545,23 @@ The system is therefore best described as an assistant that removes a class of m
 
 > Style: Cite Them Right Harvard `[TO CONFIRM that the school requires Harvard]`. Bibliographic details of every entry below were checked on 29 November 2026 against the publisher's DOI record (Crossref), arXiv, the NeurIPS proceedings, GitHub, Hugging Face or the publisher's catalogue. "et al." is used for works with four or more authors.
 
+ACM (2018) *ACM Code of Ethics and Professional Conduct*. New York: Association for Computing Machinery. Available at: https://www.acm.org/code-of-ethics (Accessed: 29 November 2026).
+
 Alibaba (2026) *Open Code Review* [Computer program]. Apache-2.0. Available at: https://github.com/alibaba/open-code-review (Accessed: 29 November 2026).
 
 Aone (Alibaba) (2026) *aacr-bench* [Dataset]. Apache-2.0. Available at: https://huggingface.co/datasets/Alibaba-Aone/aacr-bench (Accessed: 29 November 2026).
 
 Bacchelli, A. and Bird, C. (2013) 'Expectations, outcomes, and challenges of modern code review', in *2013 35th International Conference on Software Engineering (ICSE)*. IEEE, pp. 712–721. doi: 10.1109/ICSE.2013.6606617.
 
+BCS (n.d.) *BCS Code of Conduct*. Swindon: BCS, The Chartered Institute for IT. Available at: https://www.bcs.org/membership-and-registrations/become-a-member/bcs-code-of-conduct/ (Accessed: 29 November 2026).
+
 Beller, M., Bholanath, R., McIntosh, S. and Zaidman, A. (2016) 'Analyzing the state of static analysis: a large-scale evaluation in open source software', in *2016 IEEE 23rd International Conference on Software Analysis, Evolution, and Reengineering (SANER)*. IEEE, pp. 470–481. doi: 10.1109/SANER.2016.105.
+
+European Parliament and Council of the European Union (2016) 'Regulation (EU) 2016/679 of the European Parliament and of the Council of 27 April 2016 (General Data Protection Regulation)', *Official Journal of the European Union*, L 119, pp. 1–88.
+
+GitHub (n.d.) *GitHub Docs: About creating GitHub Apps; Webhook events and payloads; REST API endpoints for check runs*. Available at: https://docs.github.com (Accessed: 29 November 2026).
+
+Government of Vietnam (2023) *Decree No. 13/2023/ND-CP of 17 April 2023 on Personal Data Protection*. Hanoi.
 
 Greshake, K., Abdelnabi, S., Mishra, S., Endres, C., Holz, T. and Fritz, M. (2023) 'Not what you've signed up for: compromising real-world LLM-integrated applications with indirect prompt injection', in *Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec '23)*. New York: ACM, pp. 79–90. doi: 10.1145/3605764.3623985.
 
@@ -1518,17 +1569,23 @@ Johnson, B., Song, Y., Murphy-Hill, E. and Bowdidge, R. (2013) 'Why don't softwa
 
 Li, Z. et al. (2022) 'Automating code review activities by large-scale pre-training', in *Proceedings of the 30th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE 2022)*. New York: ACM, pp. 1035–1047. doi: 10.1145/3540250.3549081.
 
+Parasuraman, R. and Manzey, D.H. (2010) 'Complacency and bias in human use of automation: an attentional integration', *Human Factors*, 52(3), pp. 381–410. doi: 10.1177/0018720810376055.
+
 Sadowski, C., Söderberg, E., Church, L., Sipko, M. and Bacchelli, A. (2018) 'Modern code review: a case study at Google', in *Proceedings of the 40th International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP '18)*. New York: ACM, pp. 181–190. doi: 10.1145/3183519.3183525.
+
+Semgrep (n.d.) *Semgrep* (LGPL-2.1) and *semgrep-rules* (Semgrep Rules License v1.0). Available at: https://github.com/semgrep/semgrep and https://github.com/semgrep/semgrep-rules (Accessed: 29 November 2026).
 
 Sommerville, I. (2015) *Software Engineering*. 10th edn. Harlow: Pearson. `[verify year and place against the title page of the copy used: Pearson lists the 10th edition as 2015 (US) and the Global Edition as 2016]`
 
 Tufano, R., Masiero, S., Mastropaolo, A., Pascarella, L., Poshyvanyk, D. and Bavota, G. (2022) 'Using pre-trained models to boost code review automation', in *Proceedings of the 44th International Conference on Software Engineering (ICSE '22)*. New York: ACM, pp. 2291–2302. doi: 10.1145/3510003.3510621.
 
+Wessel, M., de Souza, B.M., Steinmacher, I., Wiese, I.S., Polato, I., Chaves, A.P. and Gerosa, M.A. (2018) 'The power of bots: characterizing and understanding open source software bots', *Proceedings of the ACM on Human-Computer Interaction*, 2(CSCW), Article 182, pp. 1–19. doi: 10.1145/3274451.
+
 Zhang, L. et al. (2026) 'AACR-Bench: evaluating automatic code review with holistic repository-level context', *arXiv preprint*, arXiv:2601.19494. doi: 10.48550/arXiv.2601.19494.
 
 Zheng, L. et al. (2023) 'Judging LLM-as-a-judge with MT-Bench and Chatbot Arena', in *Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track*, pp. 46595–46623. doi: 10.52202/075280-2020.
 
-Tool documentation `[add access dates; keep only those consulted]`: FastAPI (https://fastapi.tiangolo.com); GitHub Docs, 'About creating GitHub Apps' and 'Webhook events and payloads' (https://docs.github.com); Semgrep (https://semgrep.dev/docs); Bandit (https://bandit.readthedocs.io); Ruff (https://docs.astral.sh/ruff); Hadolint (https://github.com/hadolint/hadolint); Gitleaks (https://github.com/gitleaks/gitleaks); RQ (https://python-rq.org); Docker (https://docs.docker.com).
+Tool documentation `[add access dates; keep only those consulted]`: FastAPI (https://fastapi.tiangolo.com); Semgrep (https://semgrep.dev/docs); Bandit (https://bandit.readthedocs.io); Ruff (https://docs.astral.sh/ruff); Hadolint (https://github.com/hadolint/hadolint); Gitleaks (https://github.com/gitleaks/gitleaks); RQ (https://python-rq.org); Docker (https://docs.docker.com).
 
 ---
 
@@ -1589,7 +1646,21 @@ Source: `app/config.py`.
 
 ## Appendix D: Project plan
 
-See `docs/report/PROJECT_PLAN.md`.
+![Figure 23: Work breakdown structure](figures/wbs.png)
+
+*Figure 23: Work breakdown structure. Layer 0 is the project, layer 1 the seven objectives of Chapter II and layer 2 their activities.*
+
+The table below sets each objective against the dates on which its work was actually done, taken from the commit history and the dated reports. The full plan, including the remaining work and the risks met, is in `docs/report/PROJECT_PLAN.md`.
+
+| # | Objective | When the work was done (2026) |
+|---|---|---|
+| 1 | Research the domain and similar systems | 23 Sep–8 Oct; study of Open Code Review and AACR-Bench 30 Sep–8 Oct |
+| 2 | Safe end-to-end GitHub review pipeline | 23–26 Sep (first version); secret exclusion and redaction 5 Oct |
+| 3 | LLM agents whose output is checked by software | 5–8 Oct (anchoring, fact-check, checklists, batching); QA role revised 12 Nov |
+| 4 | Evaluation on constructed and real pull requests | 26 Sep onwards; AACR-Bench and cross-family judge 2 Nov; 20 public pull requests 12 Nov; common defects 20 Nov |
+| 5 | Learning from feedback | 9–16 Oct (five layers); real pull request 2 Nov; memory A/B run and rule gate 10–12 Nov |
+| 6 | Front ends | Dashboard 9–16 Oct; "Check code" page and outdated-code scanner 29–30 Oct |
+| 7 | Test, deploy and report | CI 2 Nov; functional check 12 Nov; `docker` CI job 19 Nov, green 29 Nov; report 18–29 Nov |
 
 ## Appendix E: The 20 public pull requests
 
