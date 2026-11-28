@@ -145,11 +145,11 @@ Modern code review is lightweight, tool-based and asynchronous: a change is prop
 
 ### Static analysis in review
 
-Static analysers have been integrated into review for many years. Johnson et al. (2013) interviewed developers about why they do not use such tools and found false positives and poorly presented warnings to be the main reasons. Beller et al. (2016) examined how open-source projects use such tools and how far their configurations depart from the defaults `[verify the specific finding before citing]`. The lesson for this project is practical: a warning on a line that the pull request did not change is noise to the author, however correct it is. Chapter VI shows that on real repositories 240 of 275 static warnings fell outside the changed hunks before a filter was added.
+Static analysers have been integrated into review for many years. Johnson et al. (2013) interviewed developers about why they do not use such tools and found false positives and poorly presented warnings to be the main reasons. Beller et al. (2016) studied nine such tools in 122 open-source projects examined in depth and 168,214 examined at scale and found their use widespread but not universal, seldom enforced by a strict policy, and configured with only small deviations from the defaults that, once made, rarely change. The lesson for this project is practical: a warning on a line that the pull request did not change is noise to the author, however correct it is. Chapter VI shows that on real repositories 240 of 275 static warnings fell outside the changed hunks before a filter was added.
 
 ### Learning-based and LLM-based review
 
-Before general-purpose LLMs, review automation was studied with models trained on review data. Tufano et al. (2022) used pre-trained transformers to generate review comments and revised code, and Li et al. (2022) pre-trained a model (CodeReviewer) on code changes and comments. General-purpose LLMs made this accessible without training, and industrial tools followed. The one studied most closely in this project is Alibaba's Open Code Review, together with its benchmark AACR-Bench (Alibaba, 2026a; 2026b); its design is analysed in Chapter IV, section 3.
+Before general-purpose LLMs, review automation was studied with models trained on review data. Tufano et al. (2022) used pre-trained transformers to generate review comments and revised code, and Li et al. (2022) pre-trained a model (CodeReviewer) on code changes and comments. General-purpose LLMs made this accessible without training, and industrial tools followed. The one studied most closely in this project is Alibaba's Open Code Review, together with its benchmark AACR-Bench (Alibaba, 2026; Zhang et al., 2026); its design is analysed in Chapter IV, section 3.
 
 Two risks of LLM reviewers matter for the design. The first is unsupported output: a comment that sounds right but refers to code that is not there. The second is instruction injection: text in the material being reviewed can steer the model (Greshake et al., 2023). The second risk appeared in this project in a mild form, when the agent learned from a pull-request description that a directory "contains intentional violations" (Chapter VI, 4.5).
 
@@ -1502,29 +1502,31 @@ The system is therefore best described as an assistant that removes a class of m
 
 # VIII. References
 
-> Draft list. Each entry must be verified against the source by the author; details marked `[verify]` were not checked while drafting. Format to be adjusted to the required referencing style `[TO CONFIRM: Harvard]`.
+> Style: Cite Them Right Harvard `[TO CONFIRM that the school requires Harvard]`. Bibliographic details of every entry below were checked on 29 November 2026 against the publisher's DOI record (Crossref), arXiv, the NeurIPS proceedings, GitHub, Hugging Face or the publisher's catalogue. "et al." is used for works with four or more authors.
 
-Alibaba (2026a) *Open Code Review* [software]. Available at: https://github.com/alibaba/open-code-review `[verify; access date]`.
+Alibaba (2026) *Open Code Review* [Computer program]. Apache-2.0. Available at: https://github.com/alibaba/open-code-review (Accessed: 29 November 2026).
 
-Alibaba (2026b) *AACR-Bench* [paper and dataset]. Available at: https://arxiv.org/abs/2601.19494 and https://huggingface.co/datasets/Alibaba-Aone/aacr-bench `[verify authors, title, year]`.
+Aone (Alibaba) (2026) *aacr-bench* [Dataset]. Apache-2.0. Available at: https://huggingface.co/datasets/Alibaba-Aone/aacr-bench (Accessed: 29 November 2026).
 
-Bacchelli, A. and Bird, C. (2013) 'Expectations, outcomes, and challenges of modern code review', *Proceedings of the 35th International Conference on Software Engineering (ICSE)*, pp. 712–721. `[verify pages]`
+Bacchelli, A. and Bird, C. (2013) 'Expectations, outcomes, and challenges of modern code review', in *2013 35th International Conference on Software Engineering (ICSE)*. IEEE, pp. 712–721. doi: 10.1109/ICSE.2013.6606617.
 
-Beller, M., Bholanath, R., McIntosh, S. and Zaidman, A. (2016) 'Analyzing the state of static analysis: a large-scale evaluation in open source software', *IEEE 23rd International Conference on Software Analysis, Evolution, and Reengineering (SANER)*, pp. 470–481. `[verify pages]`
+Beller, M., Bholanath, R., McIntosh, S. and Zaidman, A. (2016) 'Analyzing the state of static analysis: a large-scale evaluation in open source software', in *2016 IEEE 23rd International Conference on Software Analysis, Evolution, and Reengineering (SANER)*. IEEE, pp. 470–481. doi: 10.1109/SANER.2016.105.
 
-Greshake, K., Abdelnabi, S., Mishra, S., Endres, C., Holz, T. and Fritz, M. (2023) 'Not what you've signed up for: compromising real-world LLM-integrated applications with indirect prompt injection', *Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec)*. `[verify]`
+Greshake, K., Abdelnabi, S., Mishra, S., Endres, C., Holz, T. and Fritz, M. (2023) 'Not what you've signed up for: compromising real-world LLM-integrated applications with indirect prompt injection', in *Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security (AISec '23)*. New York: ACM, pp. 79–90. doi: 10.1145/3605764.3623985.
 
-Johnson, B., Song, Y., Murphy-Hill, E. and Bowdidge, R. (2013) 'Why don't software developers use static analysis tools to find bugs?', *Proceedings of the 35th International Conference on Software Engineering (ICSE)*, pp. 672–681. `[verify pages]`
+Johnson, B., Song, Y., Murphy-Hill, E. and Bowdidge, R. (2013) 'Why don't software developers use static analysis tools to find bugs?', in *2013 35th International Conference on Software Engineering (ICSE)*. IEEE, pp. 672–681. doi: 10.1109/ICSE.2013.6606613.
 
-Li, Z. et al. (2022) 'Automating code review activities by large-scale pre-training', *Proceedings of the 30th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)*. `[verify author list, pages]`
+Li, Z. et al. (2022) 'Automating code review activities by large-scale pre-training', in *Proceedings of the 30th ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE 2022)*. New York: ACM, pp. 1035–1047. doi: 10.1145/3540250.3549081.
 
-Sadowski, C., Söderberg, E., Church, L., Sipko, M. and Bacchelli, A. (2018) 'Modern code review: a case study at Google', *Proceedings of the 40th International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP)*, pp. 181–190. `[verify pages]`
+Sadowski, C., Söderberg, E., Church, L., Sipko, M. and Bacchelli, A. (2018) 'Modern code review: a case study at Google', in *Proceedings of the 40th International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP '18)*. New York: ACM, pp. 181–190. doi: 10.1145/3183519.3183525.
 
-Sommerville, I. (2015) *Software Engineering*. 10th edn. Harlow: Pearson.
+Sommerville, I. (2015) *Software Engineering*. 10th edn. Harlow: Pearson. `[verify year and place against the title page of the copy used: Pearson lists the 10th edition as 2015 (US) and the Global Edition as 2016]`
 
-Tufano, R., Masiero, S., Mastropaolo, A., Pascarella, L., Poshyvanyk, D. and Bavota, G. (2022) 'Using pre-trained models to boost code review automation', *Proceedings of the 44th International Conference on Software Engineering (ICSE)*. `[verify pages]`
+Tufano, R., Masiero, S., Mastropaolo, A., Pascarella, L., Poshyvanyk, D. and Bavota, G. (2022) 'Using pre-trained models to boost code review automation', in *Proceedings of the 44th International Conference on Software Engineering (ICSE '22)*. New York: ACM, pp. 2291–2302. doi: 10.1145/3510003.3510621.
 
-Zheng, L. et al. (2023) 'Judging LLM-as-a-judge with MT-Bench and Chatbot Arena', *Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track*. `[verify]`
+Zhang, L. et al. (2026) 'AACR-Bench: evaluating automatic code review with holistic repository-level context', *arXiv preprint*, arXiv:2601.19494. doi: 10.48550/arXiv.2601.19494.
+
+Zheng, L. et al. (2023) 'Judging LLM-as-a-judge with MT-Bench and Chatbot Arena', in *Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track*, pp. 46595–46623. doi: 10.52202/075280-2020.
 
 Tool documentation `[add access dates; keep only those consulted]`: FastAPI (https://fastapi.tiangolo.com); GitHub Docs, 'About creating GitHub Apps' and 'Webhook events and payloads' (https://docs.github.com); Semgrep (https://semgrep.dev/docs); Bandit (https://bandit.readthedocs.io); Ruff (https://docs.astral.sh/ruff); Hadolint (https://github.com/hadolint/hadolint); Gitleaks (https://github.com/gitleaks/gitleaks); RQ (https://python-rq.org); Docker (https://docs.docker.com).
 
