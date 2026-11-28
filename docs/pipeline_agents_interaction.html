@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HermesQA agent interaction</title>
+<style>
+  html, body { margin: 0; background: #ffffff; }
+  svg { display: block; font-family: "Segoe UI", system-ui, sans-serif; }
+  .t  { font-size: 16px; font-weight: 700; fill: #1f2937; }
+  .s  { font-size: 13px; fill: #374151; }
+  .lab { font-size: 13px; fill: #1f2937; font-weight: 600; }
+  .lab2 { font-size: 13px; fill: #374151; }
+  .n  { font-size: 12.5px; fill: #4b5563; }
+  .band-t { font-size: 15px; font-weight: 700; fill: #111827; }
+  .band-s { font-size: 12.5px; fill: #64748b; }
+  .agent { fill: #ede7fd; stroke: #6d28d9; stroke-width: 2.6; }
+  .code  { fill: #ffffff; stroke: #64748b; stroke-width: 1.4; }
+  .guard { fill: #fdecec; stroke: #b91c1c; stroke-width: 1.6; }
+  .human { fill: #e6efff; stroke: #1d4ed8; stroke-width: 1.8; }
+  .mem   { fill: #e8ecf2; stroke: #64748b; stroke-width: 1.6; }
+  .out   { fill: #fdebdd; stroke: #c2410c; stroke-width: 1.6; }
+  .e1 { fill: none; stroke: #334155; stroke-width: 2.2; marker-end: url(#a1); }
+  .e1n { fill: none; stroke: #334155; stroke-width: 2.2; }
+  .e0 { fill: none; stroke: #334155; stroke-width: 2; stroke-dasharray: 2 4; marker-end: url(#a1); }
+  .e2 { fill: none; stroke: #7c3aed; stroke-width: 2.2; stroke-dasharray: 7 5; marker-end: url(#a2); }
+  .e3 { fill: none; stroke: #b45309; stroke-width: 2.2; stroke-dasharray: 10 4 2 4; marker-end: url(#a3); }
+  .b circle { stroke: #ffffff; stroke-width: 1.5; }
+  .b text { font-size: 12.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+  .k1 circle { fill: #334155; } .k2 circle { fill: #7c3aed; } .k3 circle { fill: #b45309; }
+  .th { font-size: 13px; font-weight: 700; fill: #111827; }
+  .td { font-size: 13px; fill: #1f2937; }
+  .tdb { font-size: 13px; fill: #1f2937; font-weight: 600; }
+</style>
+</head>
+<body>
+<svg width="1260" height="1590" viewBox="0 0 1260 1590" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b45309"/></marker>
+  </defs>
+
+  
+  <text x="24" y="44" style="font-size:26px;font-weight:800;fill:#111827">HermesQA: how the AI agents interact</text>
+  <text x="24" y="72" style="font-size:14px;fill:#374151">The 7 agents are 7 system prompts run on the same model: 5 run on every pull request, 2 only during maintenance.</text>
+  <text x="24" y="93" style="font-size:14px;fill:#374151">Agents never call each other. Each numbered arrow is a message that the orchestrating code receives from one agent, checks, and only then hands to the next.</text>
+
+  
+  <rect x="88" y="110" width="1108" height="726" rx="10" fill="#faf8ff"/>
+  <rect x="88" y="848" width="1108" height="170" rx="10" fill="#f4f7ff"/>
+  <rect x="88" y="1030" width="1108" height="170" rx="10" fill="#fff9ee"/>
+
+  <text x="100" y="135" class="band-t">A · Within one pull-request review</text>
+  <text x="372" y="135" class="band-s">app/worker.py → app/review/pipeline.py</text>
+  <text x="100" y="873" class="band-t">B · Between reviews of the same repository</text>
+  <text x="100" y="1055" class="band-t">C · Maintenance, run by hand: lessons for every repository</text>
+  <text x="566" y="1055" class="band-s">tools/learn_rules.py · eval/judge_fp.py</text>
+
+  
+  <rect x="94" y="250" width="1096" height="440" rx="12" fill="none" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="7 5"/>
+  <text x="110" y="476" class="n" style="fill:#6d28d9;font-weight:700">Loop: each role × each file batch</text>
+  <text x="110" y="494" class="n" style="fill:#6d28d9">1 review call → 1 fact-check call</text>
+  <text x="110" y="512" class="n" style="fill:#6d28d9">failed role (503, timeout): rerun</text>
+  <text x="110" y="530" class="n" style="fill:#6d28d9">once, other roles not blocked</text>
+
+  
+  
+  <path class="e1n" d="M640,204 V236"/>
+  <path class="e1n" d="M257,236 H1023"/>
+  <path class="e1" d="M257,236 V261"/>
+  <path class="e1" d="M640,236 V261"/>
+  <path class="e1" d="M1023,236 V261"/>
+  
+  <path class="e0" d="M414,314 H482"/>
+  
+  <path class="e1n" d="M257,366 V398 H1023 V366"/>
+  <path class="e1n" d="M640,366 V412"/>
+  <path class="e1" d="M640,434 V451"/>
+  
+  <path class="e1" d="M650,548 V599"/>
+  
+  <path class="e1" d="M420,676 V741"/>
+  <path class="e1" d="M905,676 V741"/>
+  
+  <path class="e1" d="M500,780 H559"/>
+  <path class="e1" d="M800,784 H859"/>
+  <path class="e1" d="M640,818 V889"/>
+  
+  <path class="e2" d="M1020,818 V889"/>
+  
+  <path class="e2" d="M780,923 H859"/>
+  
+  <path class="e2" d="M860,984 H66 V186 H99"/>
+  
+  <path class="e3" d="M1190,470 H1228 V1120 H1181"/>
+  
+  <path class="e3" d="M900,1000 V1077"/>
+  
+  <path class="e3" d="M1000,1120 H941"/>
+  
+  <path class="e3" d="M640,1120 H581"/>
+  <path class="e3" d="M400,1120 H341"/>
+  
+  <path class="e3" d="M100,1120 H44 V162 H99"/>
+
+  
+  
+  <rect x="100" y="148" width="1080" height="56" rx="8" class="code"/>
+  <text x="640" y="171" text-anchor="middle" class="t">Orchestrator (Python code, no model call)</text>
+  <text x="640" y="192" text-anchor="middle" class="s">router picks roles by file type · batches of ≤ 60k characters · builds prompts · calls roles in turn: SE → QA → DevOps</text>
+
+  
+  <rect x="100" y="262" width="314" height="104" rx="14" class="agent"/>
+  <text x="257" y="290" text-anchor="middle" class="t">SE agent · software engineer</text>
+  <text x="257" y="315" text-anchor="middle" class="s">logic · security · performance · design</text>
+  <text x="257" y="336" text-anchor="middle" class="s">receives code files, not test files</text>
+
+  <rect x="483" y="262" width="314" height="104" rx="14" class="agent"/>
+  <text x="640" y="288" text-anchor="middle" class="t">QA agent · testing</text>
+  <text x="640" y="309" text-anchor="middle" class="s">missing tests · edge cases · regression risk</text>
+  <text x="640" y="328" text-anchor="middle" class="s">receives code files and test files</text>
+  <text x="640" y="349" text-anchor="middle" class="s" style="font-weight:700;fill:#5b21b6">if SE also runs → leaves bugs, security to SE</text>
+
+  <rect x="866" y="262" width="314" height="104" rx="14" class="agent"/>
+  <text x="1023" y="290" text-anchor="middle" class="t">DevOps agent · infrastructure</text>
+  <text x="1023" y="315" text-anchor="middle" class="s">Dockerfile · CI/CD · k8s · dependency</text>
+  <text x="1023" y="336" text-anchor="middle" class="s">receives infrastructure files only</text>
+
+  
+  <rect x="470" y="412" width="340" height="22" rx="11" class="code"/>
+  <text x="640" y="427.5" text-anchor="middle" class="n">code: drop out-of-batch findings · pin to diff line</text>
+
+  
+  <rect x="360" y="452" width="580" height="96" rx="14" class="agent"/>
+  <text x="650" y="479" text-anchor="middle" class="t">Fact-check agent</text>
+  <text x="650" y="502" text-anchor="middle" class="s">reads the findings “written by another AI” together with the same code</text>
+  <text x="650" y="523" text-anchor="middle" class="s">writes no new findings · may only propose REMOVING findings the code proves wrong</text>
+
+  
+  <rect x="360" y="600" width="580" height="76" rx="8" class="guard"/>
+  <text x="650" y="623" text-anchor="middle" class="t">Code guard (no model call)</text>
+  <text x="650" y="644" text-anchor="middle" class="s">looks up the evidence line in the diff: removal only if it exists</text>
+  <text x="650" y="663" text-anchor="middle" class="s">bug / security of severity high or above: never removed</text>
+
+  
+  <rect x="100" y="742" width="400" height="76" rx="8" class="code"/>
+  <text x="300" y="766" text-anchor="middle" class="t">Post-processing (code)</text>
+  <text x="300" y="787" text-anchor="middle" class="s">merges co-located findings from SE, QA, DevOps, static</text>
+  <text x="300" y="806" text-anchor="middle" class="s">confidence threshold 0.6 (QA 0.7) · at most 15 comments</text>
+
+  
+  <rect x="560" y="742" width="240" height="76" rx="8" class="out"/>
+  <text x="680" y="766" text-anchor="middle" class="t">Post to the PR (GitHub)</text>
+  <text x="680" y="787" text-anchor="middle" class="s">inline comments + check run</text>
+  <text x="680" y="806" text-anchor="middle" class="s">critical → check fails</text>
+
+  
+  <rect x="860" y="742" width="320" height="76" rx="14" class="agent"/>
+  <text x="1020" y="766" text-anchor="middle" class="t">Reflection agent</text>
+  <text x="1020" y="787" text-anchor="middle" class="s">looks back: what was kept, removed, and why</text>
+  <text x="1020" y="806" text-anchor="middle" class="s">writes ≤ 3 notes about the REPO for next time</text>
+
+  
+  <rect x="460" y="890" width="320" height="66" rx="8" class="human"/>
+  <text x="620" y="915" text-anchor="middle" class="t">Human reviewer on GitHub</text>
+  <text x="620" y="938" text-anchor="middle" class="s">reads comments · replies · 👍 / 👎 · final say</text>
+
+  
+  <rect x="860" y="890" width="320" height="110" rx="8" class="mem"/>
+  <text x="1020" y="914" text-anchor="middle" class="t">Repository memory (Postgres)</text>
+  <text x="1020" y="936" text-anchor="middle" class="s">agent notes: at most 30, oldest dropped</text>
+  <text x="1020" y="956" text-anchor="middle" class="s">notes taught by humans: ranked first, never dropped</text>
+  <text x="1020" y="976" text-anchor="middle" class="s">👎 record → post-processing halves confidence</text>
+
+  
+  <rect x="100" y="1078" width="240" height="84" rx="8" class="mem"/>
+  <text x="220" y="1102" text-anchor="middle" class="t">Learned checklist (learned/)</text>
+  <text x="220" y="1124" text-anchor="middle" class="s">applies to every role, every repo</text>
+  <text x="220" y="1144" text-anchor="middle" class="s">empty: no line has passed yet</text>
+
+  <rect x="400" y="1078" width="180" height="84" rx="8" class="guard"/>
+  <text x="490" y="1102" text-anchor="middle" class="t">Evaluation gate (code)</text>
+  <text x="490" y="1124" text-anchor="middle" class="s">reruns the evaluation:</text>
+  <text x="490" y="1144" text-anchor="middle" class="s">precision ↑, recall not ↓</text>
+
+  <rect x="640" y="1078" width="300" height="84" rx="14" class="agent"/>
+  <text x="790" y="1102" text-anchor="middle" class="t">Rule-proposer agent</text>
+  <text x="790" y="1124" text-anchor="middle" class="s">reads the evidence for one file type</text>
+  <text x="790" y="1144" text-anchor="middle" class="s">writes ≤ 5 “Do not report” checklist lines</text>
+
+  <rect x="1000" y="1078" width="180" height="84" rx="14" class="agent"/>
+  <text x="1090" y="1102" text-anchor="middle" class="t">Judge agent</text>
+  <text x="1090" y="1124" text-anchor="middle" class="s">votes 3 times on</text>
+  <text x="1090" y="1144" text-anchor="middle" class="s">each false positive</text>
+
+  
+  <text x="622" y="226" text-anchor="end" class="lab">assigns work per role, per file batch</text>
+  <text x="660" y="226" class="lab2">prompt = role's SKILL.md + batch diff + checklist + memory notes</text>
+
+  <text x="275" y="389" class="lab">returns findings as JSON</text>
+  <text x="662" y="389" class="lab2">file · line · existing_code · severity · confidence</text>
+
+  <text x="670" y="569" class="lab">removal proposal: which finding, ground A (the quoted code does not exist)</text>
+  <text x="670" y="588" class="lab">or B (a line contradicts the finding), with the evidence line verbatim</text>
+
+  <text x="434" y="722" class="lab2">findings that passed the fact-check</text>
+  <text x="924" y="722" class="lab">removed findings + reason</text>
+  <text x="830" y="775" text-anchor="middle" class="n">kept</text>
+  <text x="652" y="868" class="lab2">comments on the PR</text>
+  <text x="1038" y="868" class="lab">≤ 3 notes per PR</text>
+  <text x="820" y="906" text-anchor="middle" class="lab">👎 · reply</text>
+  <text x="142" y="1004" class="lab">next review: ≤ 20 notes matching the batch go into the SE / QA / DevOps prompts</text>
+
+  <text x="914" y="1038" class="lab">reflection notes + human 👎,</text>
+  <text x="914" y="1056" class="lab">collected across repositories</text>
+  <text x="970" y="1184" text-anchor="middle" class="lab">verdict on each false positive</text>
+  <text x="610" y="1184" text-anchor="middle" class="lab">candidate line</text>
+  <text x="370" y="1184" text-anchor="middle" class="lab2">written only if passed</text>
+
+  
+  <text transform="translate(34,700) rotate(-90)" text-anchor="middle" class="lab" style="fill:#92400e">learned checklist → prompts of every role, in every repository</text>
+  <text transform="translate(82,620) rotate(-90)" text-anchor="middle" class="lab" style="fill:#5b21b6">memory notes → prompts of the next review</text>
+  <text transform="translate(1246,800) rotate(-90)" text-anchor="middle" class="lab" style="fill:#92400e">during evaluation: findings scored as false positives → judge</text>
+
+  
+  <g class="b k1"><circle cx="640" cy="220" r="11"/><text x="640" y="224.5">1</text></g>
+  <g class="b k1"><circle cx="448" cy="314" r="11"/><text x="448" y="318.5">2</text></g>
+  <g class="b k1"><circle cx="448" cy="398" r="11"/><text x="448" y="402.5">3</text></g>
+  <g class="b k1"><circle cx="650" cy="572" r="11"/><text x="650" y="576.5">4</text></g>
+  <g class="b k1"><circle cx="100" cy="742" r="11"/><text x="100" y="746.5">5</text></g>
+  <g class="b k1"><circle cx="905" cy="706" r="11"/><text x="905" y="710.5">6</text></g>
+  <g class="b k2"><circle cx="1020" cy="850" r="11"/><text x="1020" y="854.5">7</text></g>
+  <g class="b k2"><circle cx="820" cy="923" r="11"/><text x="820" y="927.5">8</text></g>
+  <g class="b k2"><circle cx="124" cy="984" r="11"/><text x="124" y="988.5">9</text></g>
+  <g class="b k3"><circle cx="1228" cy="520" r="12"/><text x="1228" y="524.5">10</text></g>
+  <g class="b k3"><circle cx="900" cy="1022" r="12"/><text x="900" y="1026.5">11</text></g>
+  <g class="b k3"><circle cx="970" cy="1120" r="12"/><text x="970" y="1124.5">12</text></g>
+  <g class="b k3"><circle cx="610" cy="1120" r="12"/><text x="610" y="1124.5">13</text></g>
+  <g class="b k3"><circle cx="44" cy="420" r="12"/><text x="44" y="424.5">14</text></g>
+
+  
+  <text x="24" y="1238" style="font-size:17px;font-weight:700;fill:#111827">Summary: which agent influences which</text>
+  <rect x="24" y="1250" width="1212" height="28" fill="#eef2f7"/>
+  <text x="104" y="1269" class="th">From agent → to agent</text>
+  <text x="392" y="1269" class="th">What is sent</text>
+  <text x="712" y="1269" class="th">What code checks before handing over</text>
+  <text x="1048" y="1269" class="th">When</text>
+  <g stroke="#dbe1ea" stroke-width="1">
+    <line x1="24" y1="1304" x2="1236" y2="1304"/><line x1="24" y1="1330" x2="1236" y2="1330"/>
+    <line x1="24" y1="1356" x2="1236" y2="1356"/><line x1="24" y1="1382" x2="1236" y2="1382"/>
+    <line x1="24" y1="1408" x2="1236" y2="1408"/><line x1="24" y1="1434" x2="1236" y2="1434"/>
+    <line x1="24" y1="1460" x2="1236" y2="1460"/><line x1="24" y1="1486" x2="1236" y2="1486"/>
+  </g>
+
+  
+  <g class="b k1"><circle cx="84" cy="1291" r="10"/><text x="84" y="1295.5">2</text></g>
+  <text x="104" y="1296" class="tdb">SE → QA</text>
+  <text x="392" y="1296" class="td">SE's presence, stated in the QA prompt</text>
+  <text x="712" y="1296" class="td">router decides which roles run together</text>
+  <text x="1048" y="1296" class="td">same PR</text>
+  
+  <g class="b k1"><circle cx="84" cy="1317" r="10"/><text x="84" y="1321.5">3</text></g>
+  <text x="104" y="1322" class="tdb">SE, QA, DevOps → Fact-check</text>
+  <text x="392" y="1322" class="td">JSON list of findings + batch code</text>
+  <text x="712" y="1322" class="td">drop out-of-batch findings, pin to diff line</text>
+  <text x="1048" y="1322" class="td">same PR, per batch</text>
+  
+  <g class="b k1"><circle cx="84" cy="1343" r="10"/><text x="84" y="1347.5">4</text></g>
+  <text x="104" y="1348" class="tdb">Fact-check → SE, QA, DevOps</text>
+  <text x="392" y="1348" class="td">veto of findings: ground + evidence</text>
+  <text x="712" y="1348" class="td">evidence looked up; high+ bug / security exempt</text>
+  <text x="1048" y="1348" class="td">same PR, per batch</text>
+  
+  <g class="b k1"><circle cx="84" cy="1369" r="10"/><text x="84" y="1373.5">5</text></g>
+  <text x="104" y="1374" class="tdb">SE + QA + DevOps</text>
+  <text x="392" y="1374" class="td">co-located findings merged into 1 comment</text>
+  <text x="712" y="1374" class="td">merge rules, confidence threshold, cap of 15</text>
+  <text x="1048" y="1374" class="td">same PR</text>
+  
+  <g class="b k1"><circle cx="36" cy="1395" r="10"/><text x="36" y="1399.5">6</text></g>
+  <g class="b k2"><circle cx="60" cy="1395" r="10"/><text x="60" y="1399.5">7</text></g>
+  <g class="b k2"><circle cx="84" cy="1395" r="10"/><text x="84" y="1399.5">9</text></g>
+  <text x="104" y="1400" class="tdb">Fact-check → Reflection → SE, QA, DevOps</text>
+  <text x="392" y="1400" class="td">removed findings + reasons → repository notes</text>
+  <text x="712" y="1400" class="td">dedupe; no notes muting security; cap of 30</text>
+  <text x="1048" y="1400" class="td">next PR, same repo</text>
+  
+  <g class="b k3"><circle cx="60" cy="1421" r="10"/><text x="60" y="1425.5">10</text></g>
+  <g class="b k3"><circle cx="84" cy="1421" r="10"/><text x="84" y="1425.5">12</text></g>
+  <text x="104" y="1426" class="tdb">SE, QA, DevOps → Judge → Rule proposer</text>
+  <text x="392" y="1426" class="td">evaluation false positives → right / wrong verdict</text>
+  <text x="712" y="1426" class="td">3 votes, majority</text>
+  <text x="1048" y="1426" class="td">maintenance</text>
+  
+  <g class="b k3"><circle cx="36" cy="1447" r="10"/><text x="36" y="1451.5">11</text></g>
+  <g class="b k3"><circle cx="60" cy="1447" r="10"/><text x="60" y="1451.5">13</text></g>
+  <g class="b k3"><circle cx="84" cy="1447" r="10"/><text x="84" y="1451.5">14</text></g>
+  <text x="104" y="1452" class="tdb">Reflection → Rule proposer → SE, QA, DevOps</text>
+  <text x="392" y="1452" class="td">notes from many repos → “Do not report” lines</text>
+  <text x="712" y="1452" class="td">security keyword filter; evaluation gate</text>
+  <text x="1048" y="1452" class="td">maintenance, every repo</text>
+  
+  <g class="b k2"><circle cx="84" cy="1473" r="10"/><text x="84" y="1477.5">8</text></g>
+  <text x="104" y="1478" class="tdb">Human → every agent</text>
+  <text x="392" y="1478" class="td">👎 / reply: taught notes, 👎 record</text>
+  <text x="712" y="1478" class="td">classified by keywords, no model call</text>
+  <text x="1048" y="1478" class="td">next PR; final authority</text>
+
+  
+  <g transform="translate(24,1508)">
+    <rect x="0" y="0" width="26" height="18" rx="6" class="agent"/><text x="34" y="14" class="n">agent: one system prompt, one model call</text>
+    <rect x="330" y="0" width="26" height="18" rx="4" class="code"/><text x="364" y="14" class="n">deterministic code</text>
+    <rect x="510" y="0" width="26" height="18" rx="4" class="guard"/><text x="544" y="14" class="n">code guard</text>
+    <rect x="672" y="0" width="26" height="18" rx="4" class="mem"/><text x="706" y="14" class="n">storage</text>
+    <rect x="776" y="0" width="26" height="18" rx="4" class="human"/><text x="810" y="14" class="n">human</text>
+    <rect x="896" y="0" width="26" height="18" rx="4" class="out"/><text x="930" y="14" class="n">output</text>
+  </g>
+  <g transform="translate(24,1538)">
+    <line x1="0" y1="9" x2="44" y2="9" class="e1"/><text x="54" y="14" class="n">message within one review</text>
+    <line x1="270" y1="9" x2="314" y2="9" class="e0"/><text x="324" y="14" class="n">signals presence only</text>
+    <line x1="460" y1="9" x2="504" y2="9" class="e2"/><text x="514" y="14" class="n">via memory, to the next review</text>
+    <line x1="726" y1="9" x2="770" y2="9" class="e3"/><text x="780" y="14" class="n">maintenance, by hand, to every repo</text>
+  </g>
+  <text x="1236" y="1578" text-anchor="end" class="n" style="fill:#94a3b8">HermesQA · docs/pipeline_agents_interaction · from app/review/pipeline.py, agent.py, reflect.py, learn_rules.py, eval/judge_fp.py</text>
+</svg>
+</body>
+</html>

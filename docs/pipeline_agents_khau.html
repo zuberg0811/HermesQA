@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>HermesQA agent theo khâu</title>
+<style>
+  html, body { margin: 0; background: #ffffff; }
+  svg { display: block; font-family: "Segoe UI", system-ui, sans-serif; }
+  .t  { font-size: 14px; font-weight: 700; fill: #1f2937; }
+  .s  { font-size: 12px; fill: #4b5563; }
+  .n  { font-size: 11.5px; fill: #374151; }
+  .lab { font-size: 11.5px; fill: #374151; }
+  .lane-t { font-size: 15px; font-weight: 700; fill: #ffffff; }
+  .lane-s { font-size: 11.5px; fill: #f1f5f9; }
+  .stage-t { font-size: 15px; font-weight: 700; fill: #1f2937; }
+  .stage-s { font-size: 11.5px; fill: #64748b; }
+  .agent { fill: #efe9fc; stroke: #6d28d9; stroke-width: 2.2; }
+  .code  { fill: #ffffff; stroke: #475569; stroke-width: 1.6; }
+  .guard { fill: #fdecec; stroke: #b91c1c; stroke-width: 1.8; }
+  .human { fill: #e6efff; stroke: #1d4ed8; stroke-width: 1.8; }
+  .mem   { fill: #e8ecf2; stroke: #64748b; stroke-width: 1.6; }
+  .out   { fill: #fdebdd; stroke: #c2410c; stroke-width: 1.8; }
+  .note  { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .flow  { fill: none; stroke: #475569; stroke-width: 2; marker-end: url(#arr); }
+  .learn { fill: none; stroke: #7c3aed; stroke-width: 1.8; stroke-dasharray: 6 4; marker-end: url(#arrp); }
+  .hint  { fill: none; stroke: #475569; stroke-width: 1.6; stroke-dasharray: 2 4; marker-end: url(#arr); }
+</style>
+</head>
+<body>
+<svg width="1900" height="1290" viewBox="0 0 1900 1290" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <!-- Tiêu đề -->
+  <text x="20" y="44" style="font-size:28px;font-weight:800;fill:#111827">HermesQA — các agent kiểm duyệt và chuyền việc cho nhau qua từng khâu</text>
+  <text x="20" y="74" style="font-size:14px;fill:#4b5563">5 agent dùng chung một model, mỗi agent một system prompt và một việc hẹp. Agent không gọi nhau trực tiếp: mọi chuyền tay đi qua mã (ô trắng, ô đỏ) hoặc bộ nhớ repo (ô xám).</text>
+
+  <!-- Hàng tiêu đề khâu -->
+  <g>
+    <rect x="215" y="100" width="260" height="52" rx="8" fill="#f1f5f9"/>
+    <text x="345" y="122" text-anchor="middle" class="stage-t">1 · Phân vai</text>
+    <text x="345" y="141" text-anchor="middle" class="stage-s">mã, không gọi model</text>
+
+    <rect x="485" y="100" width="395" height="52" rx="8" fill="#f1f5f9"/>
+    <text x="682" y="122" text-anchor="middle" class="stage-t">2 · Review theo vai</text>
+    <text x="682" y="141" text-anchor="middle" class="stage-s">3 agent chuyên môn kiểm duyệt code, chạy lần lượt</text>
+
+    <rect x="890" y="100" width="360" height="52" rx="8" fill="#f1f5f9"/>
+    <text x="1070" y="122" text-anchor="middle" class="stage-t">3 · Kiểm chứng</text>
+    <text x="1070" y="141" text-anchor="middle" class="stage-s">agent kiểm nhận xét của agent, mã kiểm agent kiểm chứng</text>
+
+    <rect x="1260" y="100" width="285" height="52" rx="8" fill="#f1f5f9"/>
+    <text x="1402" y="122" text-anchor="middle" class="stage-t">4 · Gộp và quyết định</text>
+    <text x="1402" y="141" text-anchor="middle" class="stage-s">mã, tất định</text>
+
+    <rect x="1555" y="100" width="325" height="52" rx="8" fill="#f1f5f9"/>
+    <text x="1717" y="122" text-anchor="middle" class="stage-t">5 · Đăng và học</text>
+    <text x="1717" y="141" text-anchor="middle" class="stage-s">người review và agent phản tư</text>
+  </g>
+
+  <!-- Nền các làn -->
+  <g>
+    <rect x="20" y="165" width="1860" height="130" fill="#f8fafc"/>
+    <rect x="20" y="305" width="1860" height="320" fill="#faf7ff"/>
+    <rect x="20" y="635" width="1860" height="110" fill="#faf7ff"/>
+    <rect x="20" y="755" width="1860" height="100" fill="#fff7f7"/>
+    <rect x="20" y="865" width="1860" height="100" fill="#faf7ff"/>
+    <rect x="20" y="975" width="1860" height="100" fill="#f5f8ff"/>
+    <!-- vạch chia khâu -->
+    <g stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 5">
+      <line x1="480" y1="160" x2="480" y2="1075"/>
+      <line x1="885" y1="160" x2="885" y2="1075"/>
+      <line x1="1255" y1="160" x2="1255" y2="1075"/>
+      <line x1="1550" y1="160" x2="1550" y2="1075"/>
+    </g>
+  </g>
+
+  <!-- Nhãn làn -->
+  <g>
+    <rect x="20" y="165" width="185" height="130" fill="#475569"/>
+    <text x="112" y="222" text-anchor="middle" class="lane-t">Điều phối</text>
+    <text x="112" y="242" text-anchor="middle" class="lane-s">mã Python, tất định</text>
+
+    <rect x="20" y="305" width="185" height="100" fill="#6d28d9"/>
+    <text x="112" y="348" text-anchor="middle" class="lane-t">Agent SE</text>
+    <text x="112" y="367" text-anchor="middle" class="lane-s">kiểm duyệt code</text>
+
+    <rect x="20" y="415" width="185" height="100" fill="#6d28d9"/>
+    <text x="112" y="458" text-anchor="middle" class="lane-t">Agent QA</text>
+    <text x="112" y="477" text-anchor="middle" class="lane-s">kiểm duyệt test</text>
+
+    <rect x="20" y="525" width="185" height="100" fill="#6d28d9"/>
+    <text x="112" y="568" text-anchor="middle" class="lane-t">Agent DevOps</text>
+    <text x="112" y="587" text-anchor="middle" class="lane-s">kiểm duyệt hạ tầng</text>
+
+    <rect x="20" y="635" width="185" height="110" fill="#6d28d9"/>
+    <text x="112" y="683" text-anchor="middle" class="lane-t">Agent Kiểm chứng</text>
+    <text x="112" y="702" text-anchor="middle" class="lane-s">kiểm duyệt nhận xét</text>
+
+    <rect x="20" y="755" width="185" height="100" fill="#b91c1c"/>
+    <text x="112" y="798" text-anchor="middle" class="lane-t">Hàng rào mã</text>
+    <text x="112" y="817" text-anchor="middle" class="lane-s">kiểm duyệt agent bằng mã</text>
+
+    <rect x="20" y="865" width="185" height="100" fill="#6d28d9"/>
+    <text x="112" y="908" text-anchor="middle" class="lane-t">Agent Phản tư</text>
+    <text x="112" y="927" text-anchor="middle" class="lane-s">rút kinh nghiệm sau PR</text>
+
+    <rect x="20" y="975" width="185" height="100" fill="#1d4ed8"/>
+    <text x="112" y="1018" text-anchor="middle" class="lane-t">Con người</text>
+    <text x="112" y="1037" text-anchor="middle" class="lane-s">thẩm quyền cuối</text>
+  </g>
+
+  <!-- KHÂU 1: Router -->
+  <rect x="228" y="180" width="234" height="100" rx="10" class="code"/>
+  <text x="345" y="204" text-anchor="middle" class="t">Router (mã)</text>
+  <text x="345" y="224" text-anchor="middle" class="s">nhận diff + kết quả 5 static tool</text>
+  <text x="345" y="241" text-anchor="middle" class="s">chọn vai theo loại file</text>
+  <text x="345" y="258" text-anchor="middle" class="s">chia lô ≤ 60k ký tự mỗi lượt</text>
+
+  <!-- quy tắc chọn vai -->
+  <text x="345" y="350" text-anchor="middle" class="lab">file code (không phải test)</text>
+  <text x="345" y="366" text-anchor="middle" class="lab">→ SE + QA</text>
+  <text x="345" y="460" text-anchor="middle" class="lab">file code và file test</text>
+  <text x="345" y="476" text-anchor="middle" class="lab">→ QA</text>
+  <text x="345" y="570" text-anchor="middle" class="lab">Dockerfile · CI · k8s · dependency</text>
+  <text x="345" y="586" text-anchor="middle" class="lab">→ DevOps</text>
+
+  <path class="flow" d="M462,230 H470 V575 H498"/>
+  <path class="flow" d="M470,355 H498"/>
+  <path class="flow" d="M470,465 H498"/>
+
+  <!-- KHÂU 2: 3 vai -->
+  <rect x="491" y="309" width="383" height="312" rx="12" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="7 5"/>
+
+  <rect x="500" y="315" width="365" height="80" rx="12" class="agent"/>
+  <text x="682" y="339" text-anchor="middle" class="t">Agent SE · Senior Software Engineer</text>
+  <text x="682" y="359" text-anchor="middle" class="s">logic · bảo mật · hiệu năng · thiết kế · API</text>
+  <text x="682" y="376" text-anchor="middle" class="s">nhận: file code, không nhận file test</text>
+
+  <rect x="500" y="425" width="365" height="80" rx="12" class="agent"/>
+  <text x="682" y="449" text-anchor="middle" class="t">Agent QA · SDET</text>
+  <text x="682" y="469" text-anchor="middle" class="s">coverage · edge case · chất lượng test · hồi quy</text>
+  <text x="682" y="486" text-anchor="middle" class="s">có SE cùng chạy → không báo bug / bảo mật</text>
+
+  <rect x="500" y="535" width="365" height="80" rx="12" class="agent"/>
+  <text x="682" y="559" text-anchor="middle" class="t">Agent DevOps / SRE</text>
+  <text x="682" y="579" text-anchor="middle" class="s">Dockerfile · CI/CD · k8s · dependency · secrets</text>
+  <text x="682" y="596" text-anchor="middle" class="s">nhận: chỉ file hạ tầng</text>
+
+  <!-- Bằng chứng test cho QA -->
+  <rect x="560" y="765" width="300" height="80" rx="10" class="code"/>
+  <text x="710" y="787" text-anchor="middle" class="t">Bằng chứng test cho QA (mã)</text>
+  <text x="710" y="806" text-anchor="middle" class="n">quét file test của repo: hàm nào đã được nhắc</text>
+  <text x="710" y="822" text-anchor="middle" class="n">sau kiểm chứng: loại nhận xét "thiếu test"</text>
+  <text x="710" y="837" text-anchor="middle" class="n">cho hàm đã có test</text>
+  <path class="hint" d="M710,763 V627"/>
+  <text x="718" y="650" class="lab">vào prompt QA</text>
+  <text x="718" y="665" class="lab">trước khi review</text>
+
+  <!-- Chọn ghi chú theo lô -->
+  <rect x="560" y="985" width="300" height="80" rx="10" class="code"/>
+  <text x="710" y="1008" text-anchor="middle" class="t">Chọn ghi chú theo lô (mã)</text>
+  <text x="710" y="1027" text-anchor="middle" class="n">cùng file > cùng thư mục > người dạy > đúng vai</text>
+  <text x="710" y="1044" text-anchor="middle" class="n">tối đa 20 ghi chú mỗi lô</text>
+  <path class="learn" d="M560,1025 H525 V627"/>
+  <text x="533" y="900" class="lab" style="fill:#6d28d9">ghi chú → prompt của từng vai</text>
+
+  <!-- đầu ra 3 vai → kiểm chứng -->
+  <path class="flow" d="M865,355 H880"/>
+  <path class="flow" d="M865,465 H880"/>
+  <path class="flow" d="M865,575 H880"/>
+  <path class="flow" d="M880,355 V690 H898"/>
+
+  <!-- ghi chú hợp đồng JSON -->
+  <rect x="903" y="330" width="340" height="140" rx="8" class="note"/>
+  <text x="917" y="353" class="t" style="font-size:13px">Mỗi vai, mỗi lô trả JSON</text>
+  <text x="917" y="373" class="n">file · dòng · severity · category · confidence</text>
+  <text x="917" y="390" class="n">existing_code: chép nguyên văn từ diff</text>
+  <text x="917" y="410" class="n">Mã ghim nhận xét vào đúng dòng diff,</text>
+  <text x="917" y="427" class="n">bỏ nhận xét về file ngoài lô được giao.</text>
+  <text x="917" y="447" class="n">Mỗi lô: 1 lượt review → 1 lượt kiểm chứng.</text>
+
+  <rect x="903" y="490" width="340" height="110" rx="8" class="note"/>
+  <text x="917" y="513" class="t" style="font-size:13px">Khi một vai lỗi</text>
+  <text x="917" y="533" class="n">503 / timeout / JSON hỏng: vai đó bị đánh dấu lỗi,</text>
+  <text x="917" y="550" class="n">các vai khác vẫn chạy tiếp.</text>
+  <text x="917" y="570" class="n">Chạy lại vai lỗi đúng 1 lần sau 20 s;</text>
+  <text x="917" y="587" class="n">vẫn lỗi thì báo trong report, không chặn PR.</text>
+
+  <!-- KHÂU 3: Agent kiểm chứng -->
+  <rect x="900" y="645" width="345" height="92" rx="12" class="agent"/>
+  <text x="1072" y="667" text-anchor="middle" class="t">Agent Kiểm chứng sự thật</text>
+  <text x="1072" y="686" text-anchor="middle" class="s">cùng model, system prompt khác</text>
+  <text x="1072" y="703" text-anchor="middle" class="s">chỉ được ĐỀ NGHỊ LOẠI, không viết nhận xét mới</text>
+  <text x="1072" y="720" text-anchor="middle" class="s">căn cứ A: code trích không có · B: dòng phủ định</text>
+
+  <path class="flow" d="M1072,737 V763"/>
+  <text x="1080" y="754" class="lab">đề nghị loại + căn cứ</text>
+
+  <!-- Hàng rào mã -->
+  <rect x="900" y="765" width="345" height="82" rx="10" class="guard"/>
+  <text x="1072" y="786" text-anchor="middle" class="t">Hàng rào bằng mã</text>
+  <text x="1072" y="804" text-anchor="middle" class="n">A: tìm lại existing_code trong diff / context</text>
+  <text x="1072" y="820" text-anchor="middle" class="n">B: bằng chứng phải là dòng có thật trong file</text>
+  <text x="1072" y="836" text-anchor="middle" class="n">security / bug mức high trở lên: không bao giờ loại</text>
+
+  <path class="flow" d="M1245,806 H1320 V288"/>
+  <text x="1328" y="560" class="lab">nhận xét</text>
+  <text x="1328" y="575" class="lab">giữ lại</text>
+
+  <!-- KHÂU 4: Hậu xử lý -->
+  <rect x="1265" y="175" width="275" height="112" rx="10" class="code"/>
+  <text x="1402" y="198" text-anchor="middle" class="t">Hậu xử lý (mã)</text>
+  <text x="1402" y="218" text-anchor="middle" class="s">gộp trùng SE / QA / static</text>
+  <text x="1402" y="235" text-anchor="middle" class="s">loại bị 👎 ≥ 2 lần, ≥ 67 % → confidence × 0,5</text>
+  <text x="1402" y="252" text-anchor="middle" class="s">ngưỡng 0,6 (QA 0,7) · severity ≥ medium</text>
+  <text x="1402" y="269" text-anchor="middle" class="s">tối đa 15 comment mỗi PR</text>
+
+  <path class="learn" d="M1480,878 V289"/>
+  <text x="1488" y="560" class="lab" style="fill:#6d28d9">hồ sơ 👎</text>
+  <text x="1488" y="575" class="lab" style="fill:#6d28d9">của repo</text>
+
+  <!-- Bộ nhớ repo -->
+  <rect x="1265" y="880" width="275" height="182" rx="10" class="mem"/>
+  <text x="1402" y="905" text-anchor="middle" class="t">Bộ nhớ repo (Postgres)</text>
+  <text x="1402" y="927" text-anchor="middle" class="s">ghi chú người dạy: không bao giờ bị cắt</text>
+  <text x="1402" y="945" text-anchor="middle" class="s">ghi chú agent: tối đa 30, cắt cái cũ</text>
+  <text x="1402" y="963" text-anchor="middle" class="s">hồ sơ 👎 theo loại nhận xét</text>
+  <text x="1402" y="981" text-anchor="middle" class="s">nhận xét đã đăng (để không lặp)</text>
+  <text x="1402" y="1010" text-anchor="middle" class="n" style="fill:#64748b">không gọi model;</text>
+  <text x="1402" y="1026" text-anchor="middle" class="n" style="fill:#64748b">đây là chỗ duy nhất các agent</text>
+  <text x="1402" y="1042" text-anchor="middle" class="n" style="fill:#64748b">"nói" với lần review sau</text>
+
+  <path class="learn" d="M1265,1025 H862"/>
+  <text x="1060" y="1016" text-anchor="middle" class="lab" style="fill:#6d28d9">lần review sau</text>
+
+  <!-- KHÂU 5 -->
+  <path class="flow" d="M1540,230 H1568"/>
+  <rect x="1570" y="175" width="300" height="112" rx="10" class="out"/>
+  <text x="1720" y="198" text-anchor="middle" class="t">Đăng lên PR</text>
+  <text x="1720" y="218" text-anchor="middle" class="s">review + comment theo từng dòng</text>
+  <text x="1720" y="235" text-anchor="middle" class="s">Checks API + report.md</text>
+  <text x="1720" y="252" text-anchor="middle" class="s">critical → check thất bại</text>
+  <text x="1720" y="269" text-anchor="middle" class="s">nhận xét đã đăng ở lần push trước: bỏ</text>
+
+  <path class="flow" d="M1700,287 V873"/>
+  <text x="1708" y="560" class="lab">sau khi đăng</text>
+
+  <path class="flow" d="M1850,287 V983"/>
+  <text x="1842" y="760" text-anchor="end" class="lab">comment trên PR</text>
+
+  <rect x="1570" y="875" width="255" height="82" rx="12" class="agent"/>
+  <text x="1697" y="897" text-anchor="middle" class="t">Agent Phản tư</text>
+  <text x="1697" y="916" text-anchor="middle" class="n">đọc: nhận xét đã đăng, bị loại, ghi chú cũ</text>
+  <text x="1697" y="932" text-anchor="middle" class="n">viết ≤ 3 ghi chú về REPO</text>
+  <text x="1697" y="948" text-anchor="middle" class="n">(không ghi về riêng PR này)</text>
+  <path class="learn" d="M1570,915 H1542"/>
+
+  <rect x="1570" y="985" width="300" height="82" rx="10" class="human"/>
+  <text x="1720" y="1007" text-anchor="middle" class="t">Người review trên GitHub</text>
+  <text x="1720" y="1026" text-anchor="middle" class="n">đọc comment · trả lời · 👍 / 👎</text>
+  <text x="1720" y="1043" text-anchor="middle" class="n">👎 của người nặng hơn ghi chú agent</text>
+  <text x="1720" y="1059" text-anchor="middle" class="n">mã phân loại reply, không gọi model</text>
+  <path class="learn" d="M1570,1025 H1542"/>
+
+  <!-- Chuỗi kiểm duyệt -->
+  <text x="20" y="1112" style="font-size:16px;font-weight:700;fill:#111827">Chuỗi kiểm duyệt: ai kiểm ai</text>
+  <text x="270" y="1112" style="font-size:12.5px;fill:#64748b">đọc từ trái sang phải: mỗi ô bị ô bên phải kiểm lại</text>
+  <g>
+    <rect x="20" y="1125" width="220" height="58" rx="10" class="code"/>
+    <text x="130" y="1149" text-anchor="middle" class="t">Code trong PR</text>
+    <text x="130" y="1168" text-anchor="middle" class="n">diff + 5 static tool</text>
+
+    <path class="flow" d="M240,1154 H282"/>
+    <rect x="285" y="1125" width="265" height="58" rx="12" class="agent"/>
+    <text x="417" y="1149" text-anchor="middle" class="t">SE · QA · DevOps</text>
+    <text x="417" y="1168" text-anchor="middle" class="n">mỗi vai chỉ xét file thuộc chuyên môn</text>
+
+    <path class="flow" d="M550,1154 H592"/>
+    <rect x="595" y="1125" width="270" height="58" rx="12" class="agent"/>
+    <text x="730" y="1149" text-anchor="middle" class="t">Agent Kiểm chứng</text>
+    <text x="730" y="1168" text-anchor="middle" class="n">đề nghị loại nhận xét sai sự thật</text>
+
+    <path class="flow" d="M865,1154 H907"/>
+    <rect x="910" y="1125" width="290" height="58" rx="10" class="guard"/>
+    <text x="1055" y="1149" text-anchor="middle" class="t">Hàng rào mã</text>
+    <text x="1055" y="1168" text-anchor="middle" class="n">chỉ chấp nhận đề nghị có căn cứ kiểm được</text>
+
+    <path class="flow" d="M1200,1154 H1242"/>
+    <rect x="1245" y="1125" width="290" height="58" rx="10" class="code"/>
+    <text x="1390" y="1149" text-anchor="middle" class="t">Hậu xử lý</text>
+    <text x="1390" y="1168" text-anchor="middle" class="n">gộp trùng, ngưỡng, hạ điểm theo 👎</text>
+
+    <path class="flow" d="M1535,1154 H1577"/>
+    <rect x="1580" y="1125" width="300" height="58" rx="10" class="human"/>
+    <text x="1730" y="1149" text-anchor="middle" class="t">Người review</text>
+    <text x="1730" y="1168" text-anchor="middle" class="n">quyết định cuối, dạy lại bot qua 👎 / reply</text>
+  </g>
+
+  <!-- Chú giải -->
+  <g transform="translate(20,1210)">
+    <rect x="0" y="0" width="26" height="18" rx="5" class="agent"/><text x="34" y="14" class="n">agent = một lượt gọi model</text>
+    <rect x="230" y="0" width="26" height="18" rx="5" class="code"/><text x="264" y="14" class="n">mã, tất định</text>
+    <rect x="370" y="0" width="26" height="18" rx="5" class="guard"/><text x="404" y="14" class="n">hàng rào an toàn</text>
+    <rect x="540" y="0" width="26" height="18" rx="5" class="mem"/><text x="574" y="14" class="n">bộ nhớ</text>
+    <rect x="650" y="0" width="26" height="18" rx="5" class="human"/><text x="684" y="14" class="n">con người</text>
+    <rect x="780" y="0" width="26" height="18" rx="5" class="out"/><text x="814" y="14" class="n">kết quả</text>
+    <line x1="900" y1="9" x2="940" y2="9" class="flow"/><text x="948" y="14" class="n">luồng trong một lần review</text>
+    <line x1="1130" y1="9" x2="1170" y2="9" class="learn"/><text x="1178" y="14" class="n">học và dùng lại ở lần sau</text>
+    <line x1="1370" y1="9" x2="1410" y2="9" class="hint"/><text x="1418" y="14" class="n">bằng chứng đưa vào prompt</text>
+  </g>
+  <text x="20" y="1262" class="n" style="fill:#64748b">Chi phí mỗi PR: (số vai × số lô) lượt review + tối đa chừng ấy lượt kiểm chứng + 1 lượt phản tư. Ngoài sơ đồ này còn 2 agent chạy tay khi bảo trì: Agent Đề xuất luật (tools/learn_rules.py, qua cổng eval) và Giám khảo eval.</text>
+  <text x="1880" y="1282" text-anchor="end" class="n" style="fill:#94a3b8">HermesQA · docs/pipeline_agents_khau · theo app/review/pipeline.py và app/worker.py</text>
+</svg>
+</body>
+</html>
