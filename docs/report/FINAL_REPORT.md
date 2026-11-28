@@ -4,9 +4,9 @@
 
 **Title:** HermesQA: A Hybrid Static-Analysis and Multi-Role LLM Reviewer for GitHub Pull Requests `[TO CONFIRM official title]`
 
-**Student name:** `[TO PROVIDE]`
+**Student name:** Phi Thanh Duong
 
-**Student ID:** `[TO PROVIDE]`
+**Student ID:** GCH18523
 
 **Instructor:** `[TO PROVIDE]`
 
@@ -1070,10 +1070,11 @@ Three properties of the design are easier to see in the DFDs than in the code.
 
 | Component | Specification | Role |
 |---|---|---|
-| Processor | `[TO PROVIDE]` | |
-| Memory | `[TO PROVIDE]` | |
-| Storage | `[TO PROVIDE]` | |
-| Operating system | Windows 11 Home | Host for development, Docker Desktop and all evaluation runs |
+| Machine | Lenovo laptop, model 83D5 | Single machine for development, the local stack and every evaluation run |
+| Processor | AMD Ryzen 7 8745H, 8 cores / 16 threads, with Radeon 780M integrated graphics | Runs the API, worker, Redis, PostgreSQL and the sandbox containers; no GPU is used, since all models are reached over the network |
+| Memory | 24 GB (4 × 6 GB, 7,500 MT/s), of which about 19.8 GB is available to Windows; the rest is reserved for the integrated graphics | Enough for Docker Desktop, the four services and a 2 GB sandbox at the same time |
+| Storage | 1 TB NVMe SSD (SK hynix) | Repository, Docker images, AACR-Bench repositories and evaluation outputs |
+| Operating system | Windows 11 Home (build 26300) | Host for development, Docker Desktop and all evaluation runs |
 
 The sandbox container is limited to 2 CPUs and 2 GB of memory regardless of the host.
 
@@ -1670,18 +1671,42 @@ The list of links and the per-request table are in `docs/LINK_GIT_TEST.docx` and
 
 # Declaration of AI Use
 
-> The answers below are a draft for the author to confirm or correct. The form must describe what actually happened.
+**Student name / ID:** Phi Thanh Duong / GCH18523 · **Module:** COMP1682 Final Year Project · **Assessment:** Final report and software product
 
-I have used AI while undertaking my assignment in the following ways:
+**AI tools used:**
 
-- To develop research questions on the topic – `[TO CONFIRM: YES/NO]`
-- To create an outline of the topic – `[TO CONFIRM: YES/NO]`
-- To explain concepts – `[TO CONFIRM: YES/NO]`
-- To support my use of language – `[TO CONFIRM: YES/NO]`
-- To summarise the following articles/resources: `[TO PROVIDE list, or "none"]`
-- In other ways, as described below:
+- Claude (Anthropic), model Claude Opus 5.5, through the Claude Code extension in Visual Studio Code, as a development and writing assistant;
+- `claude-opus-5-5` and `gemini-3.1-flash-lite` (Google) as components of the product and as judges in the evaluation. This second use is the subject of the project and is described throughout the report.
 
-  1. **As a component of the product.** HermesQA calls large language models (`claude-opus-5-5`, `gemini-3.1-flash-lite`) to review code and, in the evaluation, to judge matches and classify false positives. This use is the subject of the project and is described throughout the report.
-  2. **As a development assistant.** An AI coding assistant (Claude Code) was used during development to write and modify source code, tests and project documents under the author's direction; commits produced this way carry a co-author line in the Git history. `[TO CONFIRM extent and wording]`
-  3. **In preparing this report.** A first draft of this report and of the project plan was generated with an AI assistant from the repository's code, Git history and dated result documents, and then reviewed by the author. `[TO CONFIRM; describe the author's own revisions]`
+**Dates of use:** 23/09/2026 – 29/11/2026
 
+## E1 – How AI was used
+
+All 56 commits in the repository carry a co-author line for the AI assistant, because the assistant wrote or edited code in every one of them under my direction.
+
+| # | Part of the work | What the AI tool did | What I did |
+|---|---|---|---|
+| 1 | Project idea and scope | Discussed the design of a hybrid static-analysis and LLM reviewer and the study of Alibaba's Open Code Review | Chose the topic, the GitHub App form of the product and the three roles `[confirm or correct]` |
+| 2 | Source code, tests and CI (Chapter VI) | Wrote and modified the application code, the sandbox image, the tests and the GitHub Actions workflow; diagnosed failures such as the CI sandbox permission defect of 29 November | Set the requirements for each change, ran the system, reviewed the changes before committing `[describe your own coding and review]` |
+| 3 | Evaluation (Chapter VI, 4) | Built the injected-defect data sets and scoring scripts, ran the evaluations through Claude Code, read false positives and wrote the dated result reports | Decided which experiments to run and which results to keep `[confirm]` |
+| 4 | Literature and references (Chapter III, References) | Drafted the literature review; checked every reference against its DOI record, arXiv, the publisher or GitHub on 29 November 2026 and corrected the entries | `[describe how you read or checked the sources]` |
+| 5 | Design documents and figures (Chapter V) | Drew the pipeline, agent, UML and data flow diagrams; captured the screenshots of the web pages and of the pull request | `[describe your edits]` |
+| 6 | Project proposal and plan | Drafted the project proposal, the work breakdown structure and `PROJECT_PLAN.md` | `[describe your edits]` |
+| 7 | This report | Generated the first draft from the repository's code, Git history and dated result documents; revised it section by section | `[describe your own revisions]` |
+
+## E2 – Verification
+
+- Every number in the report cites a result directory under `eval/` or a dated document under `docs/`, so that it can be traced to a run rather than to text written by the assistant.
+- References were checked against their DOI records and publisher pages. Two entries were corrected as a result: AACR-Bench is now cited by its authors (Zhang et al., 2026) rather than as "Alibaba", and pages and DOIs were added where they had been missing. One detail (the year of Sommerville's 10th edition) is marked for checking against the printed copy.
+- Code written by the assistant was accepted only after the test suite passed; on 29 November both CI jobs passed on GitHub.
+- `[I read each section of the report myself and confirmed that it describes what was done.]`
+
+## E3 – Prompts
+
+The conversations with the AI assistant are kept and can be provided on request. Commit messages and the dated documents in `docs/` record what each piece of work changed and how it was checked.
+
+## E4 – Statement
+
+I confirm that this declaration accurately describes my use of AI tools, and that I have reviewed and take responsibility for all submitted content, including the code and text that were generated with AI assistance.
+
+Signature: ____________  Date: ____________
