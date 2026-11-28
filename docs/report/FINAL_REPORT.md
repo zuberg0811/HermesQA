@@ -280,7 +280,7 @@ The requirements below are those the delivered system implements; each names the
 | NFR-6 Low noise | Few, placed, non-repeated comments | Confidence threshold 0.6 (QA 0.7), minimum severity medium, at most 15 inline comments, fingerprints | `app/config.py` defaults |
 | NFR-7 Measurability | The measured path is the product path | One shared LLM stage for worker, CLI and evaluation | `pipeline.py` |
 | NFR-8 Portability of the model | Changing provider needs no code change | Profiles and a one-method backend protocol | `config.py`, `agent.py` |
-| NFR-9 Maintainability | Automated tests and CI | 202 tests passing locally on 12 Nov; GitHub Actions workflow on push and pull request | Functional check, section 6; `.github/workflows/test.yml` |
+| NFR-9 Maintainability | Automated tests and CI | 202 tests passing locally on 12 Nov; GitHub Actions jobs `pytest` and `docker` (images built, sandbox tests on the real image) green on 29 Nov | Functional check, section 6; `.github/workflows/test.yml` |
 
 ## 3. Similar Application Analysis
 
@@ -1213,7 +1213,7 @@ A further failure appeared in measurement: the judge rejected a correct finding 
 
 ### 3.1 Automated tests
 
-The suite uses pytest. On 12 November 2026 at 17:30 it reported 202 tests passed, with 1 warning, in 1 minute 47 seconds, including 9 tests that start the real sandbox container (functional check, section 6). The GitHub Actions job `pytest` was green on the last commit pushed at that time (`b96aeaf`, 9 November). The `docker` job added on 19 November had not yet run on GitHub when this report was drafted, because the commits from 12 November onwards had not been pushed `[TO CAPTURE: push, then record the result of both jobs]`.
+The suite uses pytest. On 12 November 2026 at 17:30 it reported 202 tests passed, with 1 warning, in 1 minute 47 seconds, including 9 tests that start the real sandbox container (functional check, section 6). The GitHub Actions job `pytest` was green on the last commit pushed at that time (`b96aeaf`, 9 November). The commits from 12 November onwards were pushed on 29 November, and the `docker` job added on 19 November then ran on GitHub for the first time. `pytest` passed, but `docker` failed: 7 of the 9 sandbox tests reported every tool as "missing", meaning no result file had been written (run 46180219777). The cause was a permission problem that the development machine could not show. The sandbox drops all Linux capabilities, so root inside the container loses the right to bypass file permissions; the test directories, created with `tempfile.mkdtemp`, have mode 0700 and belong to the runner's user (uid 1001); root could therefore neither read `/src` nor write `/out`. On Windows, Docker Desktop's bind mounts ignore Unix permissions, so the same tests had passed locally. The fix runs the container as the uid and gid of the calling process instead of root, which is also the safer setting; the production worker runs as root inside its own container and is unaffected (commit `1ab2fcf`). After the fix both jobs passed (run 46180857941, 29 November 2026), and the 9 sandbox tests also passed again locally on Windows. The episode is a direct argument for the `docker` job: it found a defect that would have broken the CLI on any Linux machine.
 
 | Test file | Subject |
 |---|---|
