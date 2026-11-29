@@ -86,7 +86,7 @@ Code review catches defects before they are merged, but it costs reviewer time a
 
 This project builds and evaluates HermesQA, a review bot for GitHub pull requests that uses both. A FastAPI service receives the webhook and queues a job. A worker clones the pull-request head and runs five static tools (Semgrep, Bandit, Gitleaks, Hadolint, Ruff) inside a Docker container with no network, plus a pure-Python scanner for expired keys and outdated code. A router chooses which of three LLM roles (software engineer, QA, DevOps) should read the change. Each role receives the diff, surrounding context, a file-type checklist and the static findings it must not repeat. The software, not the model, pins every LLM finding to a line by matching the code the model quoted, and a fact-check step may remove a finding only when the software can confirm the evidence for removal. Findings are then merged, filtered by confidence and severity, and posted as inline comments with a check run. Five learning layers use reviewer replies and reactions to adjust later reviews, with security findings protected from suppression.
 
-On a set of 35 Python pull requests with one injected defect each, the combined configuration reached an F1 of 86.4% (precision 77.8%, recall 97.2%) with `claude-opus-5-5`, against 76.2% for the static tools alone and 79.1% for the LLM alone (`eval/out-claudecode-v2`, runs of 2 and 10 November 2026). On 18 multi-language pull requests the combined configuration reached 85.7%. On 15 real pull requests from AACR-Bench with 68 engineer-confirmed issues, the same model reached an F1 of 25.5% (27.3% when scored by a judge from a different model family), and a small model reached 2.6%. In a trial with 14 common defects planted in a sample repository (leaked keys, outdated dependencies and images, common security mistakes), 13 were reported; the one missed, a plain hard-coded password, was lost between the stages rather than missed by any tool. The gap between the injected set and real pull requests is the main finding of the evaluation: the injected set shows that the pipeline works and which stage contributes what, but it does not predict performance on real changes. No user acceptance test was carried out `[TO CONFIRM]`.
+On a set of 35 Python pull requests with one injected defect each, the combined configuration reached an F1 of 86.4% (precision 77.8%, recall 97.2%) with `claude-opus-5-5`, against 76.2% for the static tools alone and 79.1% for the LLM alone (`eval/out-claudecode-v2`, runs of 2 and 10 November 2026). On 18 multi-language pull requests the combined configuration reached 85.7%. On 15 real pull requests from AACR-Bench with 68 engineer-confirmed issues, the same model reached an F1 of 25.5% (27.3% when scored by a judge from a different model family), and a small model reached 2.6%. In a trial with 14 common defects planted in a sample repository (leaked keys, outdated dependencies and images, common security mistakes), 13 were reported; the one missed, a plain hard-coded password, was lost between the stages rather than missed by any tool. The gap between the injected set and real pull requests is the main finding of the evaluation: the injected set shows that the pipeline works and which stage contributes what, but it does not predict performance on real changes. No user acceptance test was carried out.
 
 ---
 
@@ -210,7 +210,7 @@ flowchart LR
 
 *Figure 1: Development cycle used in the project.*
 
-This is iterative development in the usual sense (Sommerville, 2015) with the evaluation suite acting as the acceptance test of every iteration. Three rules were adopted during the project because of specific failures:
+This is iterative development in the usual sense (Sommerville, 2016) with the evaluation suite acting as the acceptance test of every iteration. Three rules were adopted during the project because of specific failures:
 
 - A number is reported with its model, configuration and result directory, and figures from different fixtures are not compared directly.
 - A fix counts only when a test goes through the path the product uses; a unit test of an isolated function is not enough (Chapter VI, 2.1).
@@ -1266,7 +1266,7 @@ Not re-tested that day: the end-to-end path on a new real pull request (last exe
 
 ### 3.4 User acceptance testing
 
-No user acceptance test or usability survey was carried out during the period covered by the repository `[TO CONFIRM]`. The "Check code" page was exercised by the author and by scripted requests only. The closest evidence of use by a real reviewer is the feedback experiment on pull request #1, in which the author acted as reviewer. A user test is listed in the project plan as remaining work.
+No user acceptance test or usability survey was carried out; given the time left after the evaluation work, it was left out of scope. The "Check code" page was exercised by the author and by scripted requests only. The closest evidence of use by a real reviewer is the feedback experiment on pull request #1, in which the author acted as reviewer. A user test with a task script and a standard questionnaire is listed as future work (Chapter VII, 4).
 
 ## 4. Results and Discussion
 
@@ -1498,7 +1498,7 @@ The project proposal listed the issues that apply to a bot that reads other peop
 | Honest evaluation. It is easy to report a high score on examples one has written oneself | Results on real pull requests are reported next to those on injected defects; unfavourable results are kept (the combination loses on AACR-Bench; memory brought no measurable gain); the LLM judge was checked against a judge from another model family; every number cites its source | Done |
 | Transparency of automated comments. Readers should know that a comment comes from a machine and how sure it is | Comments come from the bot account `hermesqabot`, which GitHub marks as a bot, and show the source tool or role, the severity and the confidence (Figure 5) | Done |
 | Manipulation of the agent. Text in a pull request can try to instruct the model, a form of indirect prompt injection (Greshake et al., 2023) | Software, not the model, decides where a comment goes and whether a removal is justified; security findings and bugs of high severity cannot be removed by the fact-check; no learning layer can disable a security finding, and the agent may not write notes that mute security checks | Partly: the design limits what an injected instruction can achieve, but no dedicated prompt-injection test was run |
-| Use of AI in the project itself | AI assistants were used for parts of the code and of the writing; this is stated in the Declaration of AI Use. Commit messages and the dated reports in `docs/` record what was changed and how it was checked | Done `[TO CONFIRM: wording of the declaration]` |
+| Use of AI in the project itself | AI assistants were used for parts of the code and of the writing; this is stated in the Declaration of AI Use. Commit messages and the dated reports in `docs/` record what was changed and how it was checked | Done |
 
 ### 2.4 Professional
 
@@ -1576,7 +1576,7 @@ Sadowski, C., Söderberg, E., Church, L., Sipko, M. and Bacchelli, A. (2018) 'Mo
 
 Semgrep (n.d.) *Semgrep* (LGPL-2.1) and *semgrep-rules* (Semgrep Rules License v1.0). Available at: https://github.com/semgrep/semgrep and https://github.com/semgrep/semgrep-rules (Accessed: 29 November 2026).
 
-Sommerville, I. (2015) *Software Engineering*. 10th edn. Harlow: Pearson. `[verify year and place against the title page of the copy used: Pearson lists the 10th edition as 2015 (US) and the Global Edition as 2016]`
+Sommerville, I. (2016) *Software Engineering*. 10th edn, Global edn. Harlow: Pearson.
 
 Tufano, R., Masiero, S., Mastropaolo, A., Pascarella, L., Poshyvanyk, D. and Bavota, G. (2022) 'Using pre-trained models to boost code review automation', in *Proceedings of the 44th International Conference on Software Engineering (ICSE '22)*. New York: ACM, pp. 2291–2302. doi: 10.1145/3510003.3510621.
 
@@ -1697,7 +1697,7 @@ All 56 commits in the repository carry a co-author line for the AI assistant, be
 ## E2 – Verification
 
 - Every number in the report cites a result directory under `eval/` or a dated document under `docs/`, so that it can be traced to a run rather than to text written by the assistant.
-- References were checked against their DOI records and publisher pages. Two entries were corrected as a result: AACR-Bench is now cited by its authors (Zhang et al., 2026) rather than as "Alibaba", and pages and DOIs were added where they had been missing. One detail (the year of Sommerville's 10th edition) is marked for checking against the printed copy.
+- References were checked against their DOI records and publisher pages. Two entries were corrected as a result: AACR-Bench is now cited by its authors (Zhang et al., 2026) rather than as "Alibaba", and pages and DOIs were added where they had been missing. The year of Sommerville's 10th edition, which Pearson lists differently by region, was taken from the Global Edition used (2016).
 - Code written by the assistant was accepted only after the test suite passed; on 29 November both CI jobs passed on GitHub.
 - `[I read each section of the report myself and confirmed that it describes what was done.]`
 
