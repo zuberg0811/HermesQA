@@ -78,6 +78,35 @@
 - Figure 21: DFD level 2 of process 7.0, learning from human feedback
 - Figure 22: DFD level 2 of the "Check code" path
 - Figure 23: Work breakdown structure (Appendix D)
+- Figure 24: Use case diagram
+
+## LIST OF ABBREVIATIONS
+
+| Abbreviation | Meaning |
+|---|---|
+| AACR-Bench | Benchmark of real pull requests with engineer-confirmed review issues (Zhang et al., 2026) |
+| API | Application Programming Interface |
+| CI | Continuous Integration (here GitHub Actions) |
+| CLI | Command-Line Interface (`app.cli`) |
+| DFD | Data Flow Diagram |
+| EOL | End of Life (of a runtime, image or dependency) |
+| F1 | Harmonic mean of precision and recall |
+| FN / FP / TP | False negative / false positive / true positive |
+| FR / NFR | Functional / non-functional requirement |
+| GDPR | General Data Protection Regulation (EU) 2016/679 |
+| HMAC | Hash-based Message Authentication Code (webhook signature) |
+| JSON | JavaScript Object Notation |
+| JWT | JSON Web Token |
+| LLM | Large Language Model |
+| LSEP | Legal, Social, Ethical and Professional |
+| PR | Pull request |
+| QA | Quality Assurance (the QA role) |
+| RQ | Redis Queue, the Python job queue used by the worker |
+| SE | Software Engineer (the SE role) |
+| UAT | User Acceptance Testing |
+| UC / TC | Use case / test case |
+| UML | Unified Modeling Language |
+| WBS | Work Breakdown Structure |
 
 ---
 
@@ -269,6 +298,101 @@ The requirements below are those the delivered system implements; each names the
 **FR-16 "Check code" page.** A user without technical background shall be able to submit a public GitHub link (repository, pull request, branch or commit), pasted code or a pasted diff, watch progress in plain language, read results grouped by severity and kind, download the report and reopen earlier runs (`app/demo.py`, `app/demo_sources.py`, `app/web/static/`).
 
 **FR-17 Technical dashboard.** The system shall show evaluation scores per configuration and per agent, and a log of each run with per-role calls, findings kept and removed, and tokens (`app/web/router.py`, `app/runlog.py`).
+
+### Use case model
+
+The functional requirements above are grouped below into eight use cases. Figure 24 shows who uses each one; the tables that follow describe the four main use cases step by step.
+
+```mermaid
+flowchart LR
+  AUTH["Actor: PR author"]
+  REV["Actor: Reviewer"]
+  OWN["Actor: Repository owner / maintainer"]
+  WEB["Actor: Web user"]
+  subgraph SYS["HermesQA"]
+    UC1(["UC1 Review a pull request automatically"])
+    UC2(["UC2 Give feedback on a bot comment"])
+    UC3(["UC3 Install the app and configure a repository"])
+    UC4(["UC4 Check code from a link, diff or snippet"])
+    UC5(["UC5 View scores and run logs"])
+    UC6(["UC6 Review a local branch from the command line"])
+    UC7(["UC7 Propose and gate checklist lines"])
+    UC8(["UC8 Evaluate the reviewer on a data set"])
+  end
+  GH["System: GitHub"]
+  LLM["System: LLM provider"]
+  AUTH --- UC1
+  REV --- UC2
+  OWN --- UC3
+  OWN --- UC5
+  OWN --- UC6
+  OWN --- UC7
+  OWN --- UC8
+  WEB --- UC4
+  UC1 --- GH
+  UC2 --- GH
+  UC1 --- LLM
+  UC4 --- LLM
+  UC7 --- LLM
+```
+
+*Figure 24: Use case diagram.*
+
+| Use case | Primary actor | Requirements | Entry point |
+|---|---|---|---|
+| UC1 Review a pull request automatically | PR author (through GitHub) | FR-1 to FR-10, FR-12 | GitHub webhook |
+| UC2 Give feedback on a bot comment | Reviewer (through GitHub) | FR-11 | Reply or reaction on GitHub |
+| UC3 Install the app and configure a repository | Repository owner | FR-14 | GitHub App installation, `.hermesqa.yml` |
+| UC4 Check code from a link, diff or snippet | Web user | FR-16 | "Check code" page (`/`) |
+| UC5 View scores and run logs | Maintainer | FR-17 | Dashboard (`/dashboard`) |
+| UC6 Review a local branch from the command line | Maintainer | FR-15 | `python -m app.cli` |
+| UC7 Propose and gate checklist lines | Maintainer | FR-13 | `tools/learn_rules.py` |
+| UC8 Evaluate the reviewer on a data set | Maintainer | FR-15 | `eval/run_eval.py`, `eval/score.py` |
+
+**UC1 Review a pull request automatically**
+
+| Item | Description |
+|---|---|
+| Actors | PR author (primary, through GitHub); GitHub and the LLM provider (systems) |
+| Trigger | A pull request is opened, reopened, marked ready for review, or receives a new push |
+| Preconditions | The app is installed on the repository; the API, worker, Redis and PostgreSQL are running |
+| Main flow | 1. GitHub sends a signed webhook. 2. The API verifies the signature and queues a review job. 3. The worker creates a check run, clones the head commit and reads `.hermesqa.yml`. 4. The static tools run in the sandbox; warnings outside the changed lines are dropped. 5. Roles are chosen from the changed files; secret files are excluded and flagged lines redacted. 6. Each role reviews its batches; findings are anchored by quoted code and fact-checked. 7. Findings are merged, calibrated and filtered; findings already posted are held back. 8. The worker posts one review with inline comments and completes the check run. 9. The agent writes up to three notes for later reviews |
+| Alternative flows | 3a. No reviewable file: the check run completes with "success" and nothing is posted. 6a. A role fails (overload, invalid JSON): it is rerun once after the others; if it fails again, the review continues without it and says so. Any unexpected error: the check run completes as "neutral" with the error message |
+| Postconditions | Comments and the check run are visible on the pull request; the run is stored in `review_runs` and `posted_comments` and in the run log |
+
+**UC2 Give feedback on a bot comment**
+
+| Item | Description |
+|---|---|
+| Actors | Reviewer (primary, through GitHub); GitHub (system) |
+| Trigger | The reviewer replies to a bot comment, or reacts with thumbs up or thumbs down |
+| Preconditions | The comment was posted by HermesQA and carries its fingerprint marker |
+| Main flow (reply) | 1. GitHub sends a review-comment webhook. 2. A feedback job classifies the reply as accept or reject by keywords. 3. The finding is found by comment id or fingerprint. 4. The response is stored once in `feedback` and a note is written to `repo_memory` |
+| Alternative flow (reaction) | GitHub sends no webhook for reactions, so reactions are read at the start of the next review of the same pull request (UC1, step 3) and stored in the same way |
+| Exceptions | A reply written by a bot, or one that matches neither keyword list, is ignored |
+| Postconditions | Later reviews of the repository receive the note (layer 3); a kind of finding rejected often enough has its confidence halved (layer 5) |
+
+**UC4 Check code from a link, diff or snippet**
+
+| Item | Description |
+|---|---|
+| Actor | Web user (not necessarily a developer) |
+| Trigger | The user submits a public GitHub link, a pasted diff or a pasted snippet on the "Check code" page |
+| Preconditions | The API is running and a model is reachable |
+| Main flow | 1. The page sends the request. 2. The server checks the rate limit, validates the input and takes the single-run lock. 3. It prepares the source: for a link, the pull-request diff against its merge base from GitHub; for pasted code, a "new file" diff. 4. The review runs in a subprocess; each step is shown as a plain sentence. 5. The results are shown grouped by severity and kind, with a downloadable Markdown report |
+| Alternative flows | 2a. Too many runs in the hour: HTTP 429 with the waiting time. 2b. Invalid link or text too long: HTTP 422 with a plain-language reason. 2c. Another run in progress: HTTP 409. 4a. Time limit exceeded: the job ends as failed with a message |
+| Postconditions | The job, its findings and its report are kept in `data/demo_jobs/` and can be reopened from the history list; nothing is posted to GitHub |
+
+**UC7 Propose and gate checklist lines**
+
+| Item | Description |
+|---|---|
+| Actor | Maintainer; LLM provider (system) |
+| Trigger | The maintainer runs `tools/learn_rules.py propose`, then `gate` |
+| Preconditions | Rejections and agent notes exist in the database; a baseline evaluation result exists for the same model and configuration |
+| Main flow | 1. `propose` collects rejections and notes as evidence and asks the model for at most five "do not report" lines. 2. Lines that touch security, repeat the checklist or are too long are filtered out; the rest are saved as a candidate. 3. `gate` runs the evaluation with the candidate and compares it with the baseline. 4. If precision does not fall and recall does not fall beyond the limit, the candidate is copied into the checklist overlay and recorded in `HISTORY.md` |
+| Alternative flow | 4a. The gate fails: the candidate is not adopted and the checklist is unchanged |
+| Postconditions | Either the overlay contains the new lines, which every later review uses, or nothing changed |
 
 ## 2. Non-Functional Requirements
 
@@ -1266,9 +1390,59 @@ On 12 November 2026 every function was exercised by hand or script and recorded 
 
 Not re-tested that day: the end-to-end path on a new real pull request (last exercised 2 November), the Hermes command-line back end (no binary available), the Anthropic SDK back end (no key), and a full evaluation run of `static` and `both` on the 41-case set with the new fixtures.
 
+The functional check is summarised below as test cases. Results are those of the full re-check at 17:30 on 12 November 2026, after the morning's defects had been fixed, unless another date is given (source: `docs/KIEM_TRA_CHUC_NANG_2026-11-12.md`).
+
+| ID | Feature | Procedure | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| TC-01 | Automated test suite | `pytest -q`, including the 9 sandbox tests | All tests pass | 202 passed, 1 warning, 1 min 47 s | Pass |
+| TC-02 | Continuous integration | Push to GitHub; GitHub Actions workflow `tests` | Jobs `pytest` and `docker` green | `pytest` green on 12 Nov; both jobs green on 29 Nov after the sandbox permission fix (section 3.1) | Pass |
+| TC-03 | Webhook signature | POST a ping with a wrong, a missing and a correct signature | 401, 401, 200 | 401, 401, 200 `pong` | Pass |
+| TC-04 | GitHub App authentication | Sign a JWT with the private key; call `/app`; request an installation token | App found; token issued | 200, app `hermesqabot` with write access to checks and pull requests; token 201 | Pass |
+| TC-05 | Static sandbox | `case/md5-password` with LLM roles disabled | Five tools run; Bandit B324 on the MD5 line | Runner exit 0, all five tools ran, B324 on line 8, no tool failed | Pass |
+| TC-06 | Static analysis on a branch that is not checked out | Working tree on `main`, `--head` set to a case branch | Same findings as with the branch checked out | B324 found; the AWS key found by Gitleaks and Semgrep; 41–42 s per pull request | Pass (after fix of defect 1) |
+| TC-07 | Outdated-code and expired-key scan | Diff with known patterns in `conf.py` and `ci.yml` | Every pattern reported | 6 of 6 patterns reported, none swallowed by merging | Pass (after merge fix) |
+| TC-08 | LLM review through the CLI | Cases `sqli-fstring`, `test-no-assert`, `new-endpoint-no-test` with Claude | Defects reported at the right line | 2, 1 and 3 findings at the right place; no failed role; 24–70 s | Pass |
+| TC-09 | Anchoring and fact-check | Inspect the run metadata of TC-08 | Findings anchored by code; no wrong removal | Anchored by code 2 of 2; removed by fact-check 0; no failed role | Pass |
+| TC-10 | Memory from file and agent notes | CLI with `--memory-file` and `--reflect-out` | Note loaded and applied; reflection step runs | Note loaded, the targeted finding suppressed, reflection ran | Pass |
+| TC-11 | Web pages | Request `/`, `/dashboard`, static assets and `/docs` | HTTP 200 | 200 for all; dashboard reads 21 result directories | Pass |
+| TC-12 | "Check code" with four input sources | Pasted code, pasted diff, sample repository, GitHub link with a short commit hash, on the Docker deployment | Every job reaches "done" | 59 s, 100 s, 56 s and 69 s, all "done"; run logs written to the host | Pass (short hash after fix of defect 2) |
+| TC-13 | Database | Query PostgreSQL | Tables filled by the real pull request of 2 November | `review_runs` 4, `repo_memory` 8, `feedback` 6 | Pass |
+| TC-14 | Worker and queue | `docker ps`, `redis-cli` | One worker alive; queue drained | 1 worker; queue length 0 | Pass |
+| TC-15 | Reproducible scoring | `eval/score.py` on copies of the result directories | Same numbers as the reports | Static 76.2, LLM 79.1, both 86.4 (Python); both 85.7 (multi-language) | Pass |
+| TC-16 | Model server | `/v1/models` and a chat completion | HTTP 200 and a valid answer | Correct answer | Pass |
+| TC-17 | Helper tools | `tools/md2pdf.py`, `tools/learn_rules.py show`, `tools/publish_eval.py` | Each runs without error | All ran; evaluation figures reproduced | Pass |
+
+All 17 test cases passed in the afternoon re-check. The four defects found in the morning (listed above) were fixed and re-tested the same day. Not covered on 12 November: a new end-to-end run on a real pull request (last carried out on 2 November), the Hermes command-line and Anthropic SDK back ends, and a full 41-case evaluation run.
+
 ### 3.4 User acceptance testing
 
 No user acceptance test or usability survey was carried out; given the time left after the evaluation work, it was left out of scope. The "Check code" page was exercised by the author and by scripted requests only. The closest evidence of use by a real reviewer is the feedback experiment on pull request #1, in which the author acted as reviewer. A user test with a task script and a standard questionnaire is listed as future work (Chapter VII, 4).
+
+### 3.5 Requirements traceability
+
+The table links each functional requirement of Chapter IV to the code that implements it, the automated tests that exercise it and any further evidence. Test files are in `tests/`; test cases TC-xx are those of section 3.3.
+
+| Requirement | Implemented in | Automated tests | Further evidence |
+|---|---|---|---|
+| FR-1 Webhook intake | `app/main.py` | none | TC-03; real pull request #1 (Chapter VI, 4.5) |
+| FR-2 Static analysis in a sandbox | `app/sandbox.py`, `runner/` | `test_sandbox_integration.py`, `test_improvements.py` | TC-05, TC-06; CI job `docker` |
+| FR-3 Expired-key and outdated-code scan | `app/review/stale.py` | `test_stale.py` | TC-07; Appendix E, pull request 4 |
+| FR-4 Role routing | `app/review/router.py` | `test_pipeline.py`, `test_improvements.py` | Listing F.4 |
+| FR-5 LLM review | `app/review/pipeline.py`, `app/review/agent.py`, `app/review/selection.py` | `test_pipeline.py`, `test_improvements.py`, `test_qa_improvements.py`, `test_llm_profiles.py` | TC-08; Chapter VI, 4.1–4.3 |
+| FR-6 Secret protection | `app/review/selection.py`, `app/review/diff_utils.py` | `test_improvements.py` | Trial of 20 November (Chapter VI, 4.7); Listing F.5 |
+| FR-7 Anchoring | `app/review/diff_utils.py` | `test_improvements.py` | TC-09; Listing F.6 |
+| FR-8 Fact-check | `app/review/agent.py` | `test_improvements.py`, `test_pipeline.py` | TC-09; Chapter VI, 4.4; Listing F.7 |
+| FR-9 Post-processing | `app/review/postprocess.py` | `test_pipeline.py`, `test_improvements.py`, `test_category_labels.py`, `test_qa_improvements.py` | Chapter VI, 2.4 |
+| FR-10 Publishing | `app/github_app.py`, `app/review/report.py`, `app/memory.py` | `test_improvements.py` (report, already-posted check) | Four rounds on pull request #1; Figures 5 and 6 |
+| FR-11 Learning from feedback | `app/feedback.py`, `app/review/calibrate.py` | `test_feedback.py`, `test_calibrate.py` | Feedback experiment of 2 November; Listings F.9, F.10 |
+| FR-12 Agent notes | `app/review/reflect.py`, `app/memory.py` | `test_reflect.py`, `test_memory_file.py`, `test_memory_select.py` | TC-10; Listing F.11 |
+| FR-13 Checklist overlay with a gate | `app/review/learn_rules.py`, `tools/learn_rules.py` | `test_learn_rules.py` | Gate run of 10 November (Chapter VI, 4.5) |
+| FR-14 Per-repository configuration | `app/worker.py`, `app/review/schemas.py` | none | No dedicated check; the file is read at the start of every review, and the defaults apply when it is absent |
+| FR-15 Offline command line | `app/cli.py` | `test_cli_worktree.py`, `test_memory_file.py` | TC-06, TC-08; every evaluation run goes through the CLI |
+| FR-16 "Check code" page | `app/demo.py`, `app/demo_sources.py`, `app/web/static/` | `test_demo.py`, `test_demo_sources.py` | TC-12; Appendix E |
+| FR-17 Technical dashboard | `app/web/router.py`, `app/web/data.py`, `app/runlog.py` | `test_web.py` | TC-11; Figures 9–11 |
+
+Fifteen of the seventeen requirements have automated tests. FR-1 is covered by the functional check of the signature (TC-03) and by use on a real pull request, and FR-14 has no dedicated check; both would be the first candidates for new unit tests.
 
 ## 4. Results and Discussion
 
@@ -1666,6 +1840,22 @@ The table below sets each objective against the dates on which its work was actu
 | 5 | Learning from feedback | 9–16 Oct (five layers); real pull request 2 Nov; memory A/B run and rule gate 10–12 Nov |
 | 6 | Front ends | Dashboard 9–16 Oct; "Check code" page and outdated-code scanner 29–30 Oct |
 | 7 | Test, deploy and report | CI 2 Nov; functional check 12 Nov; `docker` CI job 19 Nov, green 29 Nov; report 18–29 Nov |
+
+### Risks met during the project
+
+Every risk below occurred at least once; the last column records what was done about it.
+
+| Risk | What happened | Mitigation |
+|---|---|---|
+| Model provider overload | Gemini returned 503 or timed out in three of four rounds of the feedback experiment, so two roles did not run | Retry with back-off in the client; a failed role is rerun once after the others finish; the judge retries up to six times |
+| Free-tier quota | The Gemini daily limit was exhausted mid-evaluation on 6 October | The evaluation resumes from the last finished case; the model is switched per profile |
+| Laptop sleeps during long runs | One case recorded 28,834 s; a 20-pull-request job recorded 9,902 s | `tools/keep_awake.py`; single cases rerun with `--cases` |
+| A fix is tested but never called | A noise filter had a passing unit test and was not wired into the real path | One shared function for CLI, worker and evaluation; tests that go through the product path |
+| Evaluation set easier than reality | F1 near 90% on injected defects against about 3% on real pull requests with the small model | Real-pull-request benchmark added and reported alongside the injected set |
+| Account or environment change | Model access moved to a different account on 12 November | Handover document; model and mode recorded with every reported number |
+| Windows path length | One of 20 public pull requests failed at `git checkout` on the Windows host | Run under Docker (Linux), or enable `core.longpaths` |
+| Report claims not backed by data | Sample reports contain figures without a traceable source | Every number in the report cites a result directory or a dated document |
+| Environment-specific defects | Sandbox tests passed on Windows but failed on the Linux CI runner (29 November) | A CI job that runs the sandbox tests on the built image; container now runs as the calling user |
 
 ## Appendix E: The 20 public pull requests
 
@@ -2087,6 +2277,96 @@ def rank_memory(rows: list[dict], paths: list[str], role: str = "", limit: int =
 *Listing F.11: `app/memory.py`, ranking memory notes (learning layer 3).*
 
 Each LLM call receives at most 20 notes. They are sorted by four keys in turn: how close the note's file is to the files in the batch, whether the note was taught by a human reviewer (preferred over notes the agent wrote itself), whether its category matters to the current role, and how recent it is. A note about an unrelated file is used only when there is room left.
+
+## Appendix G: Installation and user guide
+
+This guide shows how to run HermesQA in its three modes: the command line, the full GitHub App, and the web pages. Commands are for a Linux or macOS shell; on Windows the same steps work in PowerShell with `.venv\Scripts\python.exe` in place of `python`.
+
+### G.1 Requirements
+
+| Item | Version used | Needed for |
+|---|---|---|
+| Python | 3.12 (Docker images, CI) or 3.13 (local) | All modes |
+| Docker | 29.8 | Static tools in the sandbox; the deployed stack |
+| Git | any recent | Cloning reviewed repositories |
+| Model access | an OpenAI-compatible endpoint (for example Gemini), an Anthropic key, or the local `claude-server` | LLM roles |
+| GitHub account | | The GitHub App mode only |
+
+### G.2 Common setup
+
+```bash
+git clone https://github.com/zuberg0811/HermesQA.git && cd HermesQA
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env                              # then edit the values below
+docker build -t hermesqa-runner:latest runner/    # sandbox image with the five static tools
+```
+
+| Variable in `.env` | Meaning |
+|---|---|
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Default OpenAI-compatible model |
+| `LLM_PROFILE` | Optional: `claudecode` sends every role to the local `claude-server` |
+| `GITHUB_APP_ID`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_PRIVATE_KEY_PATH` | GitHub App credentials (GitHub App mode only) |
+| `MAX_COMMENTS_PER_PR`, `MIN_CONFIDENCE`, `MIN_SEVERITY_TO_COMMENT`, `BLOCK_ON_CRITICAL` | Posting policy (defaults in Appendix C) |
+| `DEMO_MAX_PER_HOUR`, `DEMO_TIMEOUT` | Limits of the "Check code" page |
+
+### G.3 Mode 1: command line
+
+Reviews the difference between two branches of any local repository and writes a Markdown report; nothing is posted.
+
+```bash
+python -m app.cli --repo ../my-project --base main --head feature-x --out report.md --json findings.json
+python -m app.cli ... --skip-static          # without Docker: LLM roles and the outdated-code scan only
+python -m app.cli ... --roles ""             # static tools and the outdated-code scan only, no model
+```
+
+### G.4 Mode 2: GitHub App
+
+1. On GitHub, open Settings, Developer settings, GitHub Apps, New GitHub App.
+2. Set the webhook URL to `https://<host>/webhook/github` and the webhook secret to the value of `GITHUB_WEBHOOK_SECRET`.
+3. Grant the permissions: Pull requests read and write, Checks read and write, Contents read, Metadata read.
+4. Subscribe to the events Pull request and Pull request review comment.
+5. Generate a private key and save it as `secrets/github-app.pem`; put the app id in `.env`.
+6. For local development, expose port 8000 with a tunnel (for example `ngrok http 8000`).
+7. Start the stack and install the app on a repository:
+
+```bash
+docker compose up --build        # api (port 8000), worker, redis, postgres
+```
+
+8. Open or update a pull request: the review appears within one to three minutes, with inline comments and a check run.
+9. Optional: copy `.hermesqa.yml.example` to `.hermesqa.yml` at the root of the reviewed repository to choose roles, ignored paths, conventions, the comment cap and whether a critical finding blocks merging.
+10. To teach the bot, reply to a comment ("not a bug", "intended", "fixed", "agreed" or their Vietnamese equivalents) or react with thumbs up or thumbs down.
+
+### G.5 Mode 3: web pages
+
+The pages are served by the same API, both in the Docker stack and when it is started alone:
+
+```bash
+python -m uvicorn app.main:app --port 8000
+```
+
+- `http://localhost:8000/`: the "Check code" page, whose interface is in Vietnamese. Choose "Link GitHub", "Dán code" (paste code) or "Dán diff" (paste diff), enter the input and press "Kiểm tra code" (check code); progress and results appear below, and the report can be downloaded as Markdown. "Thử với ví dụ có sẵn" (try a built-in example) runs a sample case.
+- `http://localhost:8000/dashboard`: scores per configuration and per agent, and the log of every run.
+
+### G.6 Optional: Claude without an API key
+
+`claude-server/` is a small Node server that exposes an OpenAI-compatible endpoint backed by a logged-in Claude Code account:
+
+```bash
+claude login
+cd claude-server && npm install && npm start      # http://localhost:3100/v1
+```
+
+Set `LLM_PROFILE=claudecode` in `.env`; with Docker, start the server before `docker compose up`.
+
+### G.7 Tests and evaluation
+
+```bash
+pytest -q                                          # unit and integration tests (sandbox tests need Docker)
+python eval/make_dataset.py                        # sample repository and ground truth
+python eval/run_eval.py --configs static,llm,both  # then: python eval/score.py
+```
 
 ---
 

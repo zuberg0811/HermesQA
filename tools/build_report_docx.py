@@ -95,11 +95,14 @@ def prepare(md: str) -> str:
                        ("Demonstration video", "Demonstration video")):
         m = re.search(rf"^\*\*{key}:\*\*\s*(.+)$", md, re.M)
         fields[label] = m.group(1).strip() if m else ""
-    figs = re.search(r"## TABLE OF FIGURES\n\n(.*?)\n\n---", md, re.S).group(1)
+    figs = re.search(r"## TABLE OF FIGURES\n\n(.*?)\n\n(?:---|## )", md, re.S).group(1)
     figs = re.sub(r" \(`[^`]*`\)", "", figs)            # drop source paths from the list
+    abbr = re.search(r"## LIST OF ABBREVIATIONS\n\n(.*?)\n\n---", md, re.S)
     body = md[md.index("# I. Abstract"):]
     head = (cover(fields, title) + PAGE_BREAK + TOC + PAGE_BREAK
             + "# List of Figures {.unnumbered}\n\n" + figs + "\n")
+    if abbr:
+        head += PAGE_BREAK + "# List of Abbreviations {.unnumbered}\n\n" + abbr.group(1) + "\n"
 
     # 2. Mermaid blocks -> rendered images
     def mermaid(m):
