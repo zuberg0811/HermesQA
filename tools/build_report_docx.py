@@ -90,10 +90,10 @@ def prepare(md: str) -> str:
     # 1. front matter -> cover, TOC, list of figures
     title = re.search(r"^\*\*Title:\*\*\s*(.+)$", md, re.M).group(1).strip()
     fields = {}
-    for key, label in (("Student name", "Student name"), ("Student ID", "Student ID"), ("Instructor", "Supervisor")):
+    for key, label in (("Student name", "Student name"), ("Student ID", "Student ID"), ("Instructor", "Supervisor"),
+                       ("Submission date", "Submission date")):
         m = re.search(rf"^\*\*{key}:\*\*\s*(.+)$", md, re.M)
         fields[label] = m.group(1).strip() if m else ""
-    fields["Submission date"] = ""
     figs = re.search(r"## TABLE OF FIGURES\n\n(.*?)\n\n---", md, re.S).group(1)
     figs = re.sub(r" \(`[^`]*`\)", "", figs)            # drop source paths from the list
     body = md[md.index("# I. Abstract"):]
@@ -206,6 +206,10 @@ def postprocess(path: pathlib.Path) -> None:
         return p
     d = re.sub(r"<w:p(?: [^>]*)?>.*?</w:p>", centre, d, flags=re.S)
     d = re.sub(r"<w:tbl>.*?</w:tbl>", _table, d, flags=re.S)
+    # code listings (Appendix F, Appendix A): 8 pt so that long lines wrap less
+    d = re.sub(r'<w:p><w:pPr><w:pStyle w:val="SourceCode" ?/>.*?</w:p>',
+               lambda m: m.group(0).replace("<w:rPr>", '<w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/>')
+               .replace("<w:r><w:t", '<w:r><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr><w:t'), d, flags=re.S)
     files["word/document.xml"] = d.encode("utf-8")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for n, b in files.items():

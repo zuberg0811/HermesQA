@@ -1100,6 +1100,8 @@ On 12 November 2026 the application package `app/` held about 5,900 lines of Pyt
 
 ## 2. Important Technical Problems and Solutions
 
+Each problem below is stated with its cause, the solution and the trade-off it accepted. The code that implements the main solutions is reproduced, with explanations, in Appendix F.
+
 ### 2.1 Problem 1: tools and fixes that fail silently
 
 **Problem.** Two early defects had the same shape. Ruff had never run successfully inside the sandbox, and nothing reported it (commit `45fa31b`). Later, a filter for Bandit rule B101 (`assert` in test files) had its own unit test, the test passed, and a real run still showed 11 identical false alarms: the filter was never called on the real path, because the edit that wired it in had failed to match a file with CRLF line endings and the script reported no error. At that time the CLI and the worker each had their own copy of the pipeline steps, so a change could be wired into one and forgotten in the other.
@@ -1689,6 +1691,398 @@ The 20 pull requests were reviewed on 12 November 2026 through the "Check code" 
 | 20 | flutter/flutter #196227 | 2 files, 36 lines (shader) | 64 | none | Acceptable |
 
 Summary: 19 of 20 completed; 20 findings on 19 pull requests, 9 pull requests with none; mean 88 s per pull request (16–315 s); mean input of about 34,000 tokens (209,000 for the 34-file Juice Shop change).
+
+## Appendix F: Key source code
+
+This appendix reproduces the parts of the code that carry the main design decisions of Chapters V and VI, in the order in which a pull request passes through them. Each listing is followed by a short explanation of what it does and why it is written that way. The code is copied from the repository at the submitted commit. Omitted lines are marked `...`. Docstrings and comments, which are written in Vietnamese in the repository, are translated into English here; the code is otherwise unchanged.
+
+| Listing | File | Purpose | Discussed in |
+|---|---|---|---|
+| F.1 | `app/main.py` | Verify that a webhook really comes from GitHub | Chapter V, 1.4 |
+| F.2 | `app/sandbox.py` | Run the static tools in an isolated container | Chapter V, 1.4; Chapter VI, 3.1 |
+| F.3 | `app/review/pipeline.py` | Keep only static warnings on changed lines | Chapter VI, 2.5 |
+| F.4 | `app/review/router.py` | Choose which roles review a pull request | Chapter V, 1.3 |
+| F.5 | `app/review/selection.py` | Keep secret and generated files away from the model | Chapter V, 1.4 and 5.3 |
+| F.6 | `app/review/diff_utils.py` | Place a comment by the code the model quoted | Chapter VI, 2.2 |
+| F.7 | `app/review/agent.py` | Check the model's reason before removing a finding | Chapter VI, 2.3 |
+| F.8 | `app/review/postprocess.py` | Fingerprint of a finding and the check-run conclusion | Chapter V, 3.2 |
+| F.9 | `app/feedback.py` | Classify a reviewer's reply as accept or reject | Chapter V, 5.4 |
+| F.10 | `app/review/calibrate.py` | Lower confidence for kinds of finding that reviewers reject | Chapter V, 1.5 |
+| F.11 | `app/memory.py` | Choose the memory notes relevant to a batch of files | Chapter V, 1.5 |
+
+### F.1 Webhook signature verification
+
+```python
+def verify_signature(body: bytes, signature: str | None) -> None:
+    if not signature or not signature.startswith("sha256="):
+        raise HTTPException(401, "Missing signature")
+    expected = hmac.new(settings.github_webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature.split("=", 1)[1]):
+        raise HTTPException(401, "Bad signature")
+```
+
+*Listing F.1: `app/main.py`, verification of the webhook signature.*
+
+GitHub signs every webhook with HMAC SHA-256 using a secret shared only with the app. The function recomputes the signature over the raw request body and rejects the request with HTTP 401 if the header is missing or does not match. `hmac.compare_digest` compares in constant time, so an attacker cannot guess the signature byte by byte from response times. No job is queued for a request that fails this check.
+
+### F.2 Running the static tools in a sandbox
+
+```python
+def _container_user() -> str:
+    """uid:gid for the container. On POSIX, use the uid:gid of the calling process: the container
+    drops every capability (cap_drop ALL), so root inside it cannot bypass file permissions and cannot
+    read or write another user's 0700 directory. ... Windows (Docker Desktop) has no getuid and its
+    bind mounts ignore permissions."""
+    if hasattr(os, "getuid"):
+        return f"{os.getuid()}:{os.getgid()}"
+    return "0"
+
+
+def run_static_analysis(repo_dir: str, out_dir: str, timeout: int = 600, targets: list[str] | None = None) -> str:
+    ...
+    client = docker.from_env()
+    container = client.containers.run(
+        settings.runner_image,
+        detach=True,
+        network_mode="none",                 # untrusted code in the PR cannot reach the outside
+        read_only=False,
+        mem_limit="2g",
+        nano_cpus=2_000_000_000,             # 2 CPUs
+        pids_limit=256,
+        security_opt=["no-new-privileges"],
+        cap_drop=["ALL"],
+        volumes={
+            os.path.abspath(repo_dir): {"bind": "/src", "mode": "ro"},
+            os.path.abspath(out_dir): {"bind": "/out", "mode": "rw"},
+        },
+        user=_container_user(),
+        environment={"HOME": "/tmp"},        # a uid not in /etc/passwd gets HOME "/", which is not writable
+    )
+    try:
+        res = container.wait(timeout=timeout)
+        logs = container.logs().decode(errors="replace")
+        log.info("runner exit=%s\n%s", res.get("StatusCode"), logs[-2000:])
+        return logs
+    finally:
+        try:
+            container.remove(force=True)
+        except Exception:
+            pass
+```
+
+*Listing F.2: `app/sandbox.py`, the sandbox container.*
+
+The code of a pull request is read by Semgrep, Bandit, Gitleaks, Hadolint and Ruff but never executed. The container has no network, so even a malicious file cannot send anything out; it has no Linux capabilities, cannot gain new privileges, and is limited to 2 GB of memory, 2 CPUs and 256 processes. The source is mounted read-only and only `/out` is writable, for the tools' JSON reports. The container is removed in a `finally` block whether the scan succeeds or not. `_container_user` is the fix for the CI failure of 29 November described in Chapter VI, 3.1.
+
+### F.3 Keeping only warnings on changed lines
+
+```python
+def scope_static_to_diff(static: list[Finding], files: list[ChangedFile]) -> list[Finding]:
+    """Keep only static findings INSIDE a hunk of the diff (added lines or the context around them).
+
+    Static tools scan whole files, so on real repositories most warnings fall on code that did not
+    change (AACR pilot: 240 of 275 static findings outside the hunks). They are not this PR's
+    business, and GitHub also refuses review comments on lines outside a hunk."""
+    by_path = {f.path: f for f in files}
+    kept = []
+    for s in static:
+        cf = by_path.get(s.file)
+        if cf is not None and s.line in cf.new_lines:
+            kept.append(s)
+    dropped = len(static) - len(kept)
+    if dropped:
+        log.info("dropped %d static findings outside the hunks of the diff", dropped)
+    return kept
+```
+
+*Listing F.3: `app/review/pipeline.py`, scoping static findings to the diff.*
+
+`cf.new_lines` holds the line numbers, in the new version of each file, that appear in the diff. A static warning is kept only if its line is one of them. This single filter removed most of the noise that static tools produced on real repositories.
+
+### F.4 Choosing the roles
+
+```python
+def select_roles(files: list[ChangedFile], enabled: list[str]) -> list[str]:
+    paths = [f.path for f in files if not f.is_deleted]
+    has_code = any(is_code(p) and not is_test(p) for p in paths)
+    has_test = any(is_code(p) and is_test(p) for p in paths)
+    has_devops = any(is_devops(p) for p in paths)
+    roles = []
+    if has_code:
+        roles += ["SE", "QA"]          # QA also needs to see the code to spot missing tests and edge cases
+    elif has_test:
+        roles.append("QA")             # a PR that only changes tests is QA's job, not SE's
+    if has_devops:
+        roles.append("DevOps")
+    if not roles and paths:           # other changes (docs, config): a quick look by SE only
+        roles.append("SE")
+    return [r for r in roles if r in enabled]
+```
+
+*Listing F.4: `app/review/router.py`, routing a pull request to roles.*
+
+The routing is deterministic and costs nothing: a documentation change is read by one role, a Dockerfile change adds the DevOps role, and a change to source code is read by both SE and QA. The last line respects the roles that a repository enabled in its `.hermesqa.yml`.
+
+### F.5 Keeping secrets away from the model
+
+```python
+def is_secret_path(path: str) -> bool:
+    parts = _parts(path)
+    base = parts[-1]
+    if base in _SECRET_TEMPLATES:          # .env.example and similar contain no real values
+        return False
+    if any(d in _SECRET_DIRS for d in parts[:-1]):      # .ssh, secrets, .aws, .gnupg
+        return True
+    return any(fnmatch.fnmatch(base, pat) for pat in _SECRET_NAMES)   # .env, *.pem, *.key, id_rsa, ...
+
+
+def select_for_llm(files: list[ChangedFile]) -> tuple[list[ChangedFile], list[Skipped]]:
+    """Return (files sent to the LLM, files excluded with a reason). Gate order:
+    binary/deleted -> secret -> generated. The secret gate comes before any user setting:
+    there is no way to switch it back on."""
+    kept, skipped = [], []
+    for f in files:
+        if f.is_binary:
+            skipped.append(Skipped(f.path, "binary"))
+        elif f.is_deleted:
+            skipped.append(Skipped(f.path, "deleted"))
+        elif is_secret_path(f.path):
+            skipped.append(Skipped(f.path, "secret"))
+        elif is_generated_path(f.path):
+            skipped.append(Skipped(f.path, "generated"))
+        else:
+            kept.append(f)
+    return kept, skipped
+```
+
+*Listing F.5: `app/review/selection.py`, choosing which files may be sent to the model.*
+
+This is the first gate of process 4.2 in Figure 20. Files that may hold credentials are never put in a prompt; Gitleaks still scans them inside the sandbox, where there is no network. Lock files and generated code are skipped because they cost tokens without adding anything to review. Every skipped file is listed with its reason, so the report states what was not reviewed.
+
+### F.6 Placing a comment by the quoted code
+
+```python
+def resolve_anchor(cf: ChangedFile, existing_code: str, hint_line: int = 0) -> int | None:
+    """Find the line where `existing_code` (copied by the LLM from the diff) is, by string matching.
+
+    Why: the LLM understands code well but COUNTS LINES badly. Making it copy the code and letting
+    software find the position is far more robust than trusting the number it gives.
+    Order of attempts:
+      1. match the whole snippet in order, ignoring whitespace differences and blank lines;
+      2. retry after removing leading +/- (the LLM often copies the diff markers);
+      3. match the longest line of the snippet as a substring (the LLM often cuts lines short).
+    Several matches -> prefer '+' lines, then the line closest to `hint_line`.
+    No match -> None; the caller falls back to the LLM's line number."""
+    if not existing_code or not cf.new_lines:
+        return None
+    seq = [(n, _norm(c)) for n, c in sorted(cf.new_lines.items()) if _norm(c)]
+    raw = [l for l in existing_code.splitlines() if l.strip()]
+    if not raw:
+        return None
+    variants = [[_norm(l) for l in raw]]
+    stripped = [_norm(l.lstrip()[1:]) if l.lstrip()[:1] in "+-" else _norm(l) for l in raw]
+    stripped = [t for t in stripped if t]
+    if stripped and stripped != variants[0]:
+        variants.append(stripped)
+
+    hits: list[int] = []
+    for target in variants:
+        hits = _match_runs(seq, target)
+        if hits:
+            break
+    if not hits:
+        longest = max(variants[-1], key=len)
+        if len(longest) >= 8:
+            hits = [n for n, c in seq if longest in c]
+    if not hits:
+        return None
+    preferred = [h for h in hits if h in cf.added_only] or hits
+    return min(preferred, key=lambda n: abs(n - hint_line)) if hint_line else preferred[0]
+```
+
+*Listing F.6: `app/review/diff_utils.py`, anchoring a finding to a line.*
+
+This function is the solution to the problem in Chapter VI, 2.2. The model must return the code it is commenting on (`existing_code`); software then searches the diff for it. Three increasingly tolerant attempts handle the usual copying errors, and ties are broken in favour of added lines and of the line the model suggested. In the evaluation, every true positive ended up on the exact line.
+
+### F.7 Verifying a removal proposed by the fact-check
+
+```python
+def is_protected(f: Finding) -> bool:
+    """Group that the verification step never removes: security findings and bugs of high severity
+    or above. This is where a wrong removal is most costly."""
+    return f.category in ("security", "bug") and SEVERITY_RANK[f.severity] >= SEVERITY_RANK["high"]
+
+
+def _removal_proven(f: Finding, item: dict, files_ctx: list[dict], files_by_path: dict[str, ChangedFile]) -> tuple[bool, str]:
+    """Software re-checks the model's "evidence" before allowing a removal. Returns (remove?, reason)."""
+    if is_protected(f):
+        return False, "protected group"
+    ground = str(item.get("ground", "")).strip().upper()[:1]
+    if ground == "A":                       # A: the code the finding describes does not exist
+        cf = files_by_path.get(f.file)
+        if cf is None:
+            return True, "file not in the diff"
+        if not f.existing_code.strip():
+            return False, "the finding has no existing_code, so its absence cannot be proven"
+        if resolve_anchor(cf, f.existing_code, f.line) is not None:
+            return False, "existing_code IS in the diff"
+        ...
+        return True, "existing_code does not appear in the file's diff or context"
+    if ground == "B":                       # B: a quoted line directly contradicts the finding
+        ev = _norm(str(item.get("evidence", "")))
+        ...
+        if len(ev) < 6:
+            return False, "evidence too short or empty"
+        own_lines = [_norm(l) for l in f.existing_code.splitlines()] if f.existing_code else []
+        if any(ev == l or (ev in l) or (l and l in ev) for l in own_lines if len(l) >= 6):
+            return False, "the evidence is the flagged line itself (not a place where it is handled)"
+        for c in files_ctx:
+            if any(ev in l for l in _code_lines(c)):
+                return True, "the evidence line really is in the diff or context"
+        return False, "the evidence line is NOT in the diff or context (invented by the model)"
+    return False, "invalid ground"
+```
+
+*Listing F.7: `app/review/agent.py`, software check of a removal ground.*
+
+In the fact-check the model may only propose removing a finding, and only on one of two grounds. This function decides whether the proposal is accepted. Ground A is accepted only if the quoted code really is absent; ground B only if the quoted evidence line exists and is not the flagged line itself, a form of circular reasoning that the small model used to remove true positives. Protected findings are never removed. This is what "the model is an untrusted component" means in practice (Chapter VI, 2.3).
+
+### F.8 Fingerprint of a finding and the check-run conclusion
+
+```python
+def fingerprint(f: Finding) -> str:
+    """Fingerprint that is stable between runs, so that the next push does not repost an old comment.
+
+    Not the line number (it shifts when code is added above) and not the LLM's title (worded
+    differently on every run). Uses: file + kind + CONTENT of the code line. Static tools have stable
+    rule ids, so the rule id is added to keep two rules on the same line apart."""
+    code = " ".join(f.existing_code.split())
+    if f.source == "llm":
+        raw = f"{f.file}|llm|{f.category}|{code or ' '.join(f.title.lower().split())}"
+    else:
+        raw = f"{f.file}|{f.source}|{f.title}|{code or f.line}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def conclusion(findings: list[Finding], block_on_critical: bool) -> str:
+    has_crit = any(f.severity == "critical" for f in findings)
+    if has_crit and block_on_critical:
+        return "failure"
+    if has_crit or any(f.severity == "high" for f in findings):
+        return "neutral"
+    return "success"
+```
+
+*Listing F.8: `app/review/postprocess.py`, fingerprint and conclusion.*
+
+The fingerprint links a finding across pushes and to the reviewer's feedback: it is written into a hidden marker in each comment and stored in `posted_comments`, so a comment already made is not posted again and a later reply can be traced to the finding. `conclusion` sets the check run: it fails only when a critical finding exists and the repository opted to block, which keeps the bot from stopping merges by default (Chapter VII, 2.2).
+
+### F.9 Classifying a reviewer's reply
+
+```python
+_REJECT = [
+    "👎", ":-1:", "-1", "false positive", "fp", "not a bug", "not an issue", "ignore", "wontfix", "won't fix",
+    "by design", "intended", "intentional", "no fix", "nit", "noise",
+    "không phải lỗi", "ko phải lỗi", "không phải vấn đề", "bỏ qua", "bo qua", "chấp nhận", "chap nhan",
+    "cố ý", "co y", "đúng ý", "sai rồi", "báo nhầm", "bao nham", "không cần sửa", "ko cần sửa", "không đúng",
+]
+_ACCEPT = [
+    "👍", ":+1:", "+1", "good catch", "nice catch", "fixed", "will fix", "fixing", "agreed", "agree", "correct",
+    "valid", "true",
+    "đúng rồi", "dung roi", "đúng", "chuẩn", "chuan", "đã sửa", "da sua", "sẽ sửa", "se sua", "cảm ơn", "cam on", "ok", "oke",
+]
+
+
+def _tokens(text: str) -> str:
+    return " " + " ".join(text.lower().split()) + " "
+
+
+def classify(text: str) -> str | None:
+    """'reject' | 'accept' | None. Match whole phrases surrounded by spaces so that 'fp' does not match 'fpdf'."""
+    t = _tokens(text or "")
+    if not t.strip():
+        return None
+    for kw in _REJECT:
+        if f" {kw} " in t or (len(kw) > 3 and kw in t):
+            return "reject"
+    for kw in _ACCEPT:
+        if f" {kw} " in t or (len(kw) > 3 and kw in t):
+            return "accept"
+    return None
+```
+
+*Listing F.9: `app/feedback.py`, keyword classification of replies.*
+
+Learning layer 1 needs no model: a reply is matched against English and Vietnamese phrases (with and without diacritics), and rejections are checked first because a negative phrase can contain a positive one (the Vietnamese "không đúng", "not right", contains "đúng", "right"). A reply that matches neither list returns `None` and is ignored rather than guessed. The reply "không phải lỗi, cố ý" in Figure 5 is classified as a rejection by this function.
+
+### F.10 Lowering confidence from feedback
+
+```python
+def calibrate(findings: list[Finding], profile: Profile, min_rejects: int = 2, reject_ratio: float = 0.67,
+              factor: float = 0.5) -> list[dict]:
+    """Lower, in place, the confidence of findings of a kind that was rejected often. Returns the
+    list of adjustments (for the log and the report)."""
+    adjustments: list[dict] = []
+    if not profile or not findings:
+        return adjustments
+    for f in findings:
+        if is_protected(f):
+            continue
+        hit = profile.lookup(f)
+        if not hit:
+            continue
+        key, c = hit
+        total = c["reject"] + c["accept"]
+        if c["reject"] < min_rejects or total == 0 or c["reject"] / total < reject_ratio:
+            continue
+        before = f.confidence
+        f.confidence = round(before * factor, 2)
+        ...
+        adjustments.append({"file": f.file, "line": f.line, "title": f.title, "key": key,
+                            "reject": c["reject"], "accept": c["accept"], "before": before, "after": f.confidence})
+    ...
+    return adjustments
+```
+
+*Listing F.10: `app/review/calibrate.py`, confidence calibration (learning layer 5).*
+
+The profile counts accepts and rejects per key, where a key is a rule (or, for LLM findings, a category) combined with the top-level directory of the file. If a key has at least two rejections and at least 67% of its feedback is negative, the confidence of matching findings is halved, so they usually fall below the posting threshold of 0.6. The rule is applied by software before the thresholds, without asking the model to "remember", and protected findings are skipped. This was the only learning layer with a measured effect on a real pull request (Chapter VI, 4.5).
+
+### F.11 Choosing the memory notes for a batch
+
+```python
+def _path_score(note_file: str, paths: list[str]) -> int:
+    """3 = same file, 2 = same directory / prefix, 1 = general note (no file), 0 = another file."""
+    nf = (note_file or "").replace("\\", "/").strip().rstrip("/")
+    if not nf:
+        return 1
+    for p in paths:
+        p = p.replace("\\", "/")
+        if p == nf:
+            return 3
+        if p.startswith(nf + "/") or nf.startswith(p.rsplit("/", 1)[0] + "/") or p.split("/")[0] == nf.split("/")[0]:
+            return 2
+    return 0
+
+
+def rank_memory(rows: list[dict], paths: list[str], role: str = "", limit: int = 20) -> list[dict]:
+    """The pure ranking part (no database access) of select_memory; `rows` newest first. Kept
+    separate so that the CLI and the evaluation, which load memory from a FILE, rank it exactly as
+    the worker does."""
+    if not rows:
+        return []
+    want = _ROLE_CATEGORIES.get(role, set())
+    scored = []
+    for i, r in enumerate(rows):            # smaller i = newer
+        ps = _path_score(r.get("file", ""), paths)
+        scored.append((ps, 1 if r.get("source") == "feedback" else 0, 1 if r.get("category") in want else 0, -i, r))
+    scored.sort(key=lambda t: t[:4], reverse=True)
+    return [t[4] for t in scored[:limit]]
+```
+
+*Listing F.11: `app/memory.py`, ranking memory notes (learning layer 3).*
+
+Each LLM call receives at most 20 notes. They are sorted by four keys in turn: how close the note's file is to the files in the batch, whether the note was taught by a human reviewer (preferred over notes the agent wrote itself), whether its category matters to the current role, and how recent it is. A note about an unrelated file is used only when there is room left.
 
 ---
 
