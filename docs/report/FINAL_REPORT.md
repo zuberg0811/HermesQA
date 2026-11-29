@@ -6,9 +6,9 @@
 
 **Student name:** Phi Thanh Duong
 
-**Student ID:** GCH18523
+**Student ID:** 001557417
 
-**Instructor:** `[TO PROVIDE]`
+**Instructor:** Tran Thi Thoa
 
 ---
 
@@ -1671,7 +1671,7 @@ The list of links and the per-request table are in `docs/LINK_GIT_TEST.docx` and
 
 # Declaration of AI Use
 
-**Student name / ID:** Phi Thanh Duong / GCH18523 · **Module:** COMP1682 Final Year Project · **Assessment:** Final report and software product
+**Student name / ID:** Phi Thanh Duong / 001557417 · **Module:** COMP1682 Final Year Project · **Assessment:** Final report and software product
 
 **AI tools used:**
 
