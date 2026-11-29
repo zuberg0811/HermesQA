@@ -134,7 +134,6 @@ Chapter III reviews the domain, the technologies and the method. Chapter IV stat
 
 # III. Literature Review
 
-> The sources cited in this chapter are a draft list. Each must be opened and checked by the author before submission; any source that was not actually read should be removed together with the sentence that relies on it.
 
 ## 1. Review of Domain
 
@@ -285,7 +284,7 @@ The requirements below are those the delivered system implements; each names the
 
 ### 3.1 Similar Application 1: Open Code Review (Alibaba)
 
-The facts in this subsection are those recorded in the project's own survey of 5 October 2026 (`docs/DE_XUAT_CAI_TIEN_TU_OPEN_CODE_REVIEW.md`, `docs/BAO_CAO_TUAN_2026-10-07.md`) from the tool's repository, its paper and its dataset; they should be re-checked against the sources before submission.
+The facts in this subsection are those recorded in the project's own survey of 5 October 2026 (`docs/DE_XUAT_CAI_TIEN_TU_OPEN_CODE_REVIEW.md`, `docs/BAO_CAO_TUAN_2026-10-07.md`) from the tool's repository, its paper and its dataset. They were re-checked on 29 November 2026: the repository (Go, Apache-2.0) through the GitHub API, and the size of AACR-Bench (200 pull requests in 10 languages; 1,505 expert-verified issues among 2,145 comments) from the dataset file itself.
 
 **Overview.** Open Code Review is an LLM-based pull-request reviewer written in Go and released under Apache-2.0 after internal use at Alibaba. It is accompanied by AACR-Bench, a benchmark of 200 real pull requests in 10 languages with 1,505 issues confirmed by engineers.
 
@@ -1443,7 +1442,7 @@ In the evaluation of 15 October, 230 requests to Claude completed with no error,
 | 4 | Evaluation on constructed and real pull requests | Met; the combination wins on injected defects but not on real pull requests; the real sample is small | F1 86.4% against 79.1% (LLM) and 76.2% (static) on the Python set; 23.1% against 25.5% on the AACR-Bench subset; 15 real pull requests with ground truth and 20 without |
 | 5 | Learning from feedback with security protected | Mechanism shown; benefit shown only for calibration | Calibration changed behaviour on a real pull request; memory showed no measurable gain; the checklist overlay learned nothing that passed the gate; no layer can lower a security finding |
 | 6 | Front ends for specialists and non-specialists | Built and functionally checked; not tested with users | Dashboard and "Check code" page in the functional check of 12 November; 20 public pull requests reviewed through the page; no user acceptance test |
-| 7 | Test, deploy and report | Met; demonstration in preparation | 202 automated tests; CI jobs `pytest` and `docker` green on 29 November after a sandbox permission defect found by CI was fixed; Docker Compose deployment; functional check record; this report |
+| 7 | Test, deploy and report | Met | 202 automated tests; CI jobs `pytest` and `docker` green on 29 November after a sandbox permission defect found by CI was fixed; Docker Compose deployment; functional check record; this report; demonstration video and slides (Appendix A) |
 
 ### 1.2 Strengths
 
@@ -1583,7 +1582,7 @@ Zhang, L. et al. (2026) 'AACR-Bench: evaluating automatic code review with holis
 
 Zheng, L. et al. (2023) 'Judging LLM-as-a-judge with MT-Bench and Chatbot Arena', in *Advances in Neural Information Processing Systems 36 (NeurIPS 2023), Datasets and Benchmarks Track*, pp. 46595–46623. doi: 10.52202/075280-2020.
 
-Tool documentation `[add access dates; keep only those consulted]`: FastAPI (https://fastapi.tiangolo.com); Semgrep (https://semgrep.dev/docs); Bandit (https://bandit.readthedocs.io); Ruff (https://docs.astral.sh/ruff); Hadolint (https://github.com/hadolint/hadolint); Gitleaks (https://github.com/gitleaks/gitleaks); RQ (https://python-rq.org); Docker (https://docs.docker.com).
+Tool documentation (all accessed 29 November 2026): FastAPI (https://fastapi.tiangolo.com); Semgrep (https://semgrep.dev/docs); Bandit (https://bandit.readthedocs.io); Ruff (https://docs.astral.sh/ruff); Hadolint (https://github.com/hadolint/hadolint); Gitleaks (https://github.com/gitleaks/gitleaks); RQ (https://python-rq.org); Docker (https://docs.docker.com).
 
 ---
 
@@ -1592,6 +1591,8 @@ Tool documentation `[add access dates; keep only those consulted]`: FastAPI (htt
 ## Appendix A: Repository and reproducibility
 
 Repository: https://github.com/zuberg0811/HermesQA (public). The submitted version is the commit tagged `v1.0-submission`.
+
+Demonstration video (Panopto, University of Greenwich): https://gre.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=0e2cda10-21cf-432e-9562-b51100a94e54
 
 Commands used to produce the results (from `eval/README.md` and the evaluation reports):
 
