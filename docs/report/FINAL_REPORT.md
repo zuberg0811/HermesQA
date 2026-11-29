@@ -10,6 +10,10 @@
 
 **Instructor:** Tran Thi Thoa
 
+**Source code:** https://github.com/zuberg0811/HermesQA
+
+**Demonstration video:** https://gre.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=0e2cda10-21cf-432e-9562-b51100a94e54
+
 ---
 
 

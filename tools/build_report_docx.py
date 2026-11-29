@@ -91,7 +91,8 @@ def prepare(md: str) -> str:
     title = re.search(r"^\*\*Title:\*\*\s*(.+)$", md, re.M).group(1).strip()
     fields = {}
     for key, label in (("Student name", "Student name"), ("Student ID", "Student ID"), ("Instructor", "Supervisor"),
-                       ("Submission date", "Submission date")):
+                       ("Submission date", "Submission date"), ("Source code", "Source code (GitHub)"),
+                       ("Demonstration video", "Demonstration video")):
         m = re.search(rf"^\*\*{key}:\*\*\s*(.+)$", md, re.M)
         fields[label] = m.group(1).strip() if m else ""
     figs = re.search(r"## TABLE OF FIGURES\n\n(.*?)\n\n---", md, re.S).group(1)
@@ -219,9 +220,11 @@ def postprocess(path: pathlib.Path) -> None:
 def update_fields_with_word(path: pathlib.Path) -> bool:
     if sys.platform != "win32":
         return False
-    ps = (f"$w = New-Object -ComObject Word.Application; $w.Visible = $false; "
-          f"$d = $w.Documents.Open('{path}'); $d.TablesOfContents | ForEach-Object {{ $_.Update() }}; "
-          f"$d.Fields.Update() | Out-Null; $d.Save(); $d.Close(); $w.Quit()")
+    # DisplayAlerts=0 and an explicit read-write Open: otherwise a hidden "update fields?" prompt can
+    # swallow the update and the saved table of contents stays stale.
+    ps = (f"$w = New-Object -ComObject Word.Application; $w.Visible = $false; $w.DisplayAlerts = 0; "
+          f"try {{ $d = $w.Documents.Open('{path}', $false, $false); "
+          f"foreach ($t in $d.TablesOfContents) {{ $t.Update() }}; $d.Save(); $d.Close() }} finally {{ $w.Quit() }}")
     r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=300)
     return r.returncode == 0
 
