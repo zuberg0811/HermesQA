@@ -2,7 +2,7 @@
 
 ## COMP1682 – Final Year Project
 
-**Title:** HermesQA: A Hybrid Static-Analysis and Multi-Role LLM Reviewer for GitHub Pull Requests `[TO CONFIRM official title]`
+**Title:** HermesQA: A Hybrid Static-Analysis and Multi-Role LLM Reviewer for GitHub Pull Requests
 
 **Student name:** Phi Thanh Duong
 
@@ -12,9 +12,6 @@
 
 ---
 
-> **Drafting conventions (remove before submission).** `[TO PROVIDE]`, `[TO CONFIRM]` and `[TO CAPTURE]` mark information that is not in the repository and must come from the author. Every measured figure in this report is followed by its source: a result directory under `eval/` or a dated document under `docs/`. Figures from different dates, models or fixtures are never combined in one comparison unless the text says they are comparable.
-
----
 
 ## TABLE OF CONTENT
 
@@ -328,7 +325,7 @@ The facts in this subsection are those recorded in the project's own survey of 5
 
 ### 3.3 Other tools
 
-`[TO PROVIDE, optional: a commercial reviewer the author has actually used, with what was observed. No claim is made here about tools that were not tried.]`
+Commercial AI reviewers, such as GitHub Copilot code review and CodeRabbit, are offered as paid services. They were not used in this project and are therefore not compared here: their internals are closed, so the contribution of each stage could not be measured, and no results of theirs on the data sets used in Chapter VI were available. The comparison in this chapter is limited to systems whose behaviour could be observed directly.
 
 ## 4. Key Differentiating Features
 
@@ -1544,7 +1541,7 @@ The system is therefore best described as an assistant that removes a class of m
 
 # VIII. References
 
-> Style: Cite Them Right Harvard `[TO CONFIRM that the school requires Harvard]`. Bibliographic details of every entry below were checked on 29 November 2026 against the publisher's DOI record (Crossref), arXiv, the NeurIPS proceedings, GitHub, Hugging Face or the publisher's catalogue. "et al." is used for works with four or more authors.
+> Style: Cite Them Right Harvard. Bibliographic details of every entry below were checked on 29 November 2026 against the publisher's DOI record (Crossref), arXiv, the NeurIPS proceedings, GitHub, Hugging Face or the publisher's catalogue. "et al." is used for works with four or more authors.
 
 ACM (2018) *ACM Code of Ethics and Professional Conduct*. New York: Association for Computing Machinery. Available at: https://www.acm.org/code-of-ethics (Accessed: 29 November 2026).
 
@@ -1594,7 +1591,7 @@ Tool documentation `[add access dates; keep only those consulted]`: FastAPI (htt
 
 ## Appendix A: Repository and reproducibility
 
-Repository: https://github.com/zuberg0811/HermesQA `[TO CONFIRM: public at submission; tag or commit hash of the submitted version]`
+Repository: https://github.com/zuberg0811/HermesQA (public). The submitted version is the commit tagged `v1.0-submission`.
 
 Commands used to produce the results (from `eval/README.md` and the evaluation reports):
 
@@ -1665,7 +1662,32 @@ The table below sets each objective against the dates on which its work was actu
 
 ## Appendix E: The 20 public pull requests
 
-The list of links and the per-request table are in `docs/LINK_GIT_TEST.docx` and `docs/KET_QUA_20_PR_2026-11-12.md`. `[TO DECIDE: reproduce the table here]`
+The 20 pull requests were reviewed on 12 November 2026 through the "Check code" page with `claude-opus-5-5`; the Docker static tools were skipped, the outdated-code scan ran (source: `docs/KET_QUA_20_PR_2026-11-12.md`; links in `docs/LINK_GIT_TEST.docx`). The last column is the author's judgement after reading the diff. Nothing was posted to these repositories.
+
+| # | Pull request | Size | Seconds | Findings | Judgement after reading the diff |
+|---|---|---|---|---|---|
+| 1 | pallets/flask #5665 | 1 file, 26 lines (CI workflow) | 41 | DevOps, high: the `matrix.tox` fallback was dropped, so the PyPy, min and dev jobs run the wrong tox environment | Correct: the diff removes the fallback |
+| 2 | fastapi/fastapi #14863 | 2 files, 41 lines | 75 | QA, medium: `Request[...]` is tested only on an endpoint; WebSocket generics and sub-dependencies are not | Reasonable |
+| 3 | django/django #22240 | 3 files, 150 lines (docs) | 70 | none | Correct: documentation of `Signer` only |
+| 4 | pandas-dev/pandas #72060 | 4 files, 110 lines | 129 | QA, medium: the "argument validation" test checks only parse errors; stale scan ×2: comparison with the past date 2025-01-01 | QA correct; stale findings technically right but the date is intentional test data, and the two adjacent findings should have been merged |
+| 5 | scikit-learn/scikit-learn #35369 | 2 files, 130 lines (workflow) | 98 | QA: no test for the classification threshold; DevOps: PyGithub unpinned in a `pull_request_target` job that has secrets | Both reasonable; the DevOps finding is a real security issue |
+| 6 | psf/requests #7619 | pre-commit bump | 16 | none | Correct: nothing to report |
+| 7 | pypa/pip #14326 | 3 files, 52 lines | 95 | none | Minor miss: URL-quoting logic changed, but with a test, so acceptable |
+| 8 | facebook/react #38133 | 2 files, 344 lines | 132 | QA, medium: no test for the new `badInput` branch in `trackHydrated` | Reasonable |
+| 9 | vuejs/core #15684 | 1 file, 12 lines (test) | 20 | none | Correct |
+| 10 | vitejs/vite #24080 | 2 files, 17 lines | 315 | none | Correct; 315 s for 17 lines is unusually slow (model server busy, SE role retried) |
+| 11 | expressjs/express #7593 | docs | 18 | none | Correct |
+| 12 | juice-shop/juice-shop #3568 | 34 files, 2,187 lines | 246 | SE ×2 (guest basket bypasses the quantity limit; review reported as saved before the request completes), QA ×3 (assertion that always passes, missing assertion on `reload`, missing edge case for the `q` getter) | All five supported by the diff; the heaviest pull request and the best result |
+| 13 | gin-gonic/gin #4931 | docs in code | 27 | none | Correct |
+| 14 | gofiber/fiber #4876 | 2 files, 79 lines | 93 | QA: no edge-case test for `parseConstraintInt`; SE: a sentinel error hides the original error | Reasonable |
+| 15 | spring-projects/spring-boot #52766 | docs | failed | `git checkout` could not create a directory (path longer than 260 characters on Windows) | Host environment error; the Docker (Linux) deployment does not have this limit |
+| 16 | tokio-rs/tokio #8779 | 3 files, 106 lines | 102 | QA: the test hard-codes 512 to fill the completion queue without asserting the precondition | Reasonable |
+| 17 | redis/redis #16211 | 2 files, 12 lines (C) | 67 | QA: the `quicklistRepr` bug fix has no regression test | Correct |
+| 18 | docker/compose #14484 | dependency bump | 20 | none | Correct |
+| 19 | traefik/traefik #14270 | docs | 39 | SE, medium: the `-b` flag kept after the password was removed makes `htpasswd` print a usage error | Correct: a real error in a documentation example |
+| 20 | flutter/flutter #196227 | 2 files, 36 lines (shader) | 64 | none | Acceptable |
+
+Summary: 19 of 20 completed; 20 findings on 19 pull requests, 9 pull requests with none; mean 88 s per pull request (16–315 s); mean input of about 34,000 tokens (209,000 for the 34-file Juice Shop change).
 
 ---
 
@@ -1686,20 +1708,20 @@ All 56 commits in the repository carry a co-author line for the AI assistant, be
 
 | # | Part of the work | What the AI tool did | What I did |
 |---|---|---|---|
-| 1 | Project idea and scope | Discussed the design of a hybrid static-analysis and LLM reviewer and the study of Alibaba's Open Code Review | Chose the topic, the GitHub App form of the product and the three roles `[confirm or correct]` |
-| 2 | Source code, tests and CI (Chapter VI) | Wrote and modified the application code, the sandbox image, the tests and the GitHub Actions workflow; diagnosed failures such as the CI sandbox permission defect of 29 November | Set the requirements for each change, ran the system, reviewed the changes before committing `[describe your own coding and review]` |
-| 3 | Evaluation (Chapter VI, 4) | Built the injected-defect data sets and scoring scripts, ran the evaluations through Claude Code, read false positives and wrote the dated result reports | Decided which experiments to run and which results to keep `[confirm]` |
-| 4 | Literature and references (Chapter III, References) | Drafted the literature review; checked every reference against its DOI record, arXiv, the publisher or GitHub on 29 November 2026 and corrected the entries | `[describe how you read or checked the sources]` |
-| 5 | Design documents and figures (Chapter V) | Drew the pipeline, agent, UML and data flow diagrams; captured the screenshots of the web pages and of the pull request | `[describe your edits]` |
-| 6 | Project proposal and plan | Drafted the project proposal, the work breakdown structure and `PROJECT_PLAN.md` | `[describe your edits]` |
-| 7 | This report | Generated the first draft from the repository's code, Git history and dated result documents; revised it section by section | `[describe your own revisions]` |
+| 1 | Project idea and scope | Discussed the design of a hybrid static-analysis and LLM reviewer and the study of Alibaba's Open Code Review | Conceived the whole idea of HermesQA: a GitHub App that combines static tools with SE, QA and DevOps roles, checks the model's claims in software and learns from reviewer feedback; defined the scope and the product |
+| 2 | Source code, tests and CI (Chapter VI) | Wrote and modified the application code, the sandbox image, the tests and the GitHub Actions workflow; diagnosed failures such as the CI sandbox permission defect of 29 November | Designed the architecture and directed the build of the complete system, change by change; set up and ran the GitHub App, Docker stack and model access; tested each feature and reviewed every change before it was committed |
+| 3 | Evaluation (Chapter VI, 4) | Built the injected-defect data sets and scoring scripts, ran the evaluations through Claude Code, read false positives and wrote the dated result reports | Decided which experiments to run, chose the data sets and configurations, and judged which results to keep and report |
+| 4 | Literature and references (Chapter III, References) | Drafted the literature review; checked every reference against its DOI record, arXiv, the publisher or GitHub on 29 November 2026 and corrected the entries | Selected the topics and sources for the review and checked that each source supports what the report says about it |
+| 5 | Design documents and figures (Chapter V) | Drew the pipeline, agent, UML and data flow diagrams; captured the screenshots of the web pages and of the pull request | Decided what each figure should show and checked it against the running system |
+| 6 | Project proposal and plan | Drafted the project proposal, the work breakdown structure and `PROJECT_PLAN.md` | Set the objectives, the plan and the schedule, and approved the final proposal |
+| 7 | This report | Generated the first draft from the repository's code, Git history and dated result documents; revised it section by section | Decided the structure and the content of every chapter, reviewed each section and corrected it where it did not match what was done |
 
 ## E2 – Verification
 
 - Every number in the report cites a result directory under `eval/` or a dated document under `docs/`, so that it can be traced to a run rather than to text written by the assistant.
 - References were checked against their DOI records and publisher pages. Two entries were corrected as a result: AACR-Bench is now cited by its authors (Zhang et al., 2026) rather than as "Alibaba", and pages and DOIs were added where they had been missing. The year of Sommerville's 10th edition, which Pearson lists differently by region, was taken from the Global Edition used (2016).
 - Code written by the assistant was accepted only after the test suite passed; on 29 November both CI jobs passed on GitHub.
-- `[I read each section of the report myself and confirmed that it describes what was done.]`
+- I read each section of the report and confirmed that it describes what was done.
 
 ## E3 – Prompts
 
